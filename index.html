@@ -1479,6 +1479,87 @@ function ahLargo(S,menos){
   H.forEach(x=>out.push({n:x.n,f:x.f,b:b+mv.filter(q=>q[0]<x.f).reduce((s,q)=>s+q[1],0)}));
   return out;
 }
+/* ---------- estimador del plan de ahorro ---------- */
+const estFin=()=>{const t=todayIso(),H=((S.metasAh||{}).hitos||[]).filter(x=>x.f>t);return H.length?H[H.length-1].f:masMes(t,60)};
+/* ritmo: lo enviado frente a lo que tocaba en los meses ya cumplidos o cerrados */
+function estRitmo(){
+  const ck=ahK(S,todayIso()),L=((S.aportes||{}).filas||[]).filter(r=>apObj(S,r)>0&&(r.k<ck||(r.k===ck&&num(r.real)>=apObj(S,r)-0.5))),o=L.reduce((q,r)=>q+apObj(S,r),0),v=L.reduce((q,r)=>q+num(r.real),0);
+  return {n:L.length,p:o?v/o:1};
+}
+/* aportaciones que quedan desde hoy: [fecha, importe]; fac: ritmo, mas: € de más o de menos al mes */
+function estAport(fin,fac,mas){
+  const M=S.metasAh||{},t=todayIso(),ck=ahK(S,t),F=((S.aportes||{}).filas||[]),base=num(M.mes)||(F.length?apObj(S,F[F.length-1]):0),o=[];let [y,m]=ck.split('-').map(Number);
+  for(let i=0;i<180;i++){
+    const k=y+'-'+p2(m),w=apRow(S,k),f=w?apFecha(S,w):monthDay(y,m,trDia(S));if(f>fin)break;
+    let a;if(w)a=k===ck?Math.max(0,apObj(S,w)-num(w.real)):apObj(S,w)*fac;
+    else{a=base+num((M.ex||{})[m]);if(M.baja&&f>M.baja.f)a-=num(M.baja.imp);a*=fac}
+    if(k>ck)a=Math.max(0,a+mas);
+    if(a>0)o.push([f<t?t:f,a]);m++;if(m>12){m=1;y++}
+  }
+  return o;
+}
+/* saldo mes a mes; con intereses netos si int */
+function estSerie(b,L,fin,int){
+  const t=todayIso(),rt=int?num(S.trTin)/36500*(1-AP_TAX):0,P=[{f:t,v:b}];let [y,m]=t.split('-').map(Number),j=0;
+  for(let i=0;i<190;i++){
+    const k=y+'-'+p2(m),nd=dim(y,m);let g=0,d0=k===t.slice(0,7)?+t.slice(8):1;
+    while(j<L.length&&L[j][0].slice(0,7)<=k){const d=+L[j][0].slice(8);if(L[j][0]>fin)break;g+=b*rt*Math.max(0,d-d0);d0=Math.max(d0,d);b+=L[j][1];P.push({f:L[j][0],v:b});j++}
+    g+=b*rt*(nd-d0+1);if(k===t.slice(0,7)&&rt&&(S.intTR||{})[k]!=null)g=num(S.intTR[k]);
+    m++;if(m>12){m=1;y++}const c=y+'-'+p2(m)+'-01';if(c>fin)break;if(g){b+=g;P.push({f:c,v:b})}
+  }
+  if(P[P.length-1].f<fin)P.push({f:fin,v:b});return P;
+}
+const estEn=(P,f)=>{let v=P[0].v;P.forEach(q=>{if(q.f<=f)v=q.v});return v};
+function estGraf(pas,est,plan,meta){
+  const W=chartW(),H=210,L=46,R=14,T=22,B=26,x0=dn(pas[0].f),x1=dn(est[est.length-1].f),mx=Math.max(...est.map(p=>p.v),...plan.map(p=>p.v),1)*1.08,hoy=dn(todayIso());
+  const X=d=>L+(d-x0)/(x1-x0)*(W-L-R),Y=v=>T+(1-v/mx)*(H-T-B),eu=v=>Math.round(v).toLocaleString('es-ES',{useGrouping:'always'});
+  const svg=mk('svg',{viewBox:'0 0 '+W+' '+H,width:'100%',height:H,role:'img','aria-label':'Ahorro hasta hoy y lo que se estima para los próximos años',style:'touch-action:pan-y;cursor:crosshair;display:block'});
+  niceTicks(0,mx,3).forEach(v=>{svg.append(mk('line',{x1:L,x2:W-R,y1:Y(v),y2:Y(v),stroke:'var(--line)','stroke-width':1}));const t=mk('text',{x:L-6,y:Y(v)+4,'text-anchor':'end'});t.textContent=eu(v);svg.append(t)});
+  const D=P=>P.map((p,i)=>(i?'L':'M')+X(dn(p.f)).toFixed(1)+' '+Y(p.v).toFixed(1)).join(' '),ln=(P,c,w,da)=>svg.append(mk('path',Object.assign({d:D(P),fill:'none',stroke:c,'stroke-width':w,'stroke-linejoin':'round'},da?{'stroke-dasharray':da}:{})));
+  if(plan.length)ln(plan,'var(--mut)',2,'2 4');
+  svg.append(mk('path',{d:D(est)+' L'+X(x1).toFixed(1)+' '+Y(0).toFixed(1)+' L'+X(hoy).toFixed(1)+' '+Y(0).toFixed(1)+' Z',fill:'var(--acc)',opacity:.1}));
+  ln(est,'var(--acc)',2,'6 4');if(pas.length>1)ln(pas,'var(--acc)',3);
+  const rot=(f,v,txt)=>{const x=X(dn(f)),y=Y(v);svg.append(mk('circle',{cx:x,cy:y,r:4.5,fill:'var(--acc)',stroke:'var(--card)','stroke-width':2}));const t=mk('text',{x:Math.min(W-R,Math.max(L+4,x)),y:Math.max(12,y-10),'text-anchor':x>W-80?'end':x<L+40?'start':'middle',style:'fill:var(--ink);font-weight:650;paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round'});t.textContent=txt;svg.append(t)};
+  const u=est[est.length-1];rot(est[0].f,est[0].v,'Hoy');if(meta&&X(dn(meta.f))>L+60&&X(dn(meta.f))<W-R-90)rot(meta.f,meta.v,eu(meta.v)+' €');rot(u.f,u.v,eu(u.v)+' €');
+  [[x0,'start'],[(x0+x1)/2|0,'middle'],[x1,'end']].forEach(([d,a])=>{const f=fromDn(d),t=mk('text',{x:X(d),y:H-8,'text-anchor':a});t.textContent=monthName(f)+' '+f.slice(0,4);svg.append(t)});
+  const cur=mk('line',{y1:T,y2:H-B,stroke:'var(--mut)','stroke-width':1,visibility:'hidden'}),pt=mk('circle',{r:4.5,fill:'var(--ink)',visibility:'hidden'});svg.append(cur,pt);
+  const lec=h('div',{class:'mut',style:'min-height:20px;margin-top:4px','aria-live':'polite'},'Toca el gráfico para ver cada mes.');
+  const mira=e=>{const b=svg.getBoundingClientRect(),d=Math.max(x0,Math.min(x1,x0+Math.round(((e.clientX-b.left)/b.width*W-L)/(W-L-R)*(x1-x0)))),f=fromDn(d),v=estEn(d<=hoy?pas:est,f),x=X(d);
+    [[cur,{x1:x,x2:x}],[pt,{cx:x,cy:Y(v)}]].forEach(([el,a])=>{for(const k in a)el.setAttribute(k,a[k]);el.setAttribute('visibility','visible')});
+    lec.replaceChildren(h('b',{style:'color:var(--ink)'},eu(v)+' €'),' en '+mesL(f.slice(0,7)).toLowerCase()+(d>hoy?' (estimado)':'')+(plan.length?' · plan: '+eu(estEn(plan,f))+' €':''))};
+  svg.addEventListener('pointerdown',mira);svg.addEventListener('pointermove',mira);svg.addEventListener('pointerleave',()=>{cur.setAttribute('visibility','hidden');pt.setAttribute('visibility','hidden')});
+  return h('div',null,svg,lec);
+}
+function estimCard(){
+  const u=ui.estim||(ui.estim={mas:0,int:true,fin:''}),t=todayIso(),box=h('div'),M=S.metasAh||{},pon=(k,v)=>{u[k]=v;pinta()};
+  const pinta=()=>{
+    const F=estFin(),fines=[[F,(M.hitos||[]).length?'Todo':'5 años'],...[0,1,2,3].map(i=>[(+t.slice(0,4)+i)+'-12-31','Fin de '+(+t.slice(0,4)+i)])].filter(x=>x[0]===F||(dn(x[0])-dn(t)>90&&x[0]<F)).slice(0,4),fin=fines.some(x=>x[0]===u.fin)?u.fin:F;
+    const r=estRitmo(),b=num(S.tr),est=estSerie(b,estAport(F,r.p,u.mas),F,u.int),H=pasadoDe(movTR(),b),pas=(H.length?H:[{f:t,v:b}]).filter(q=>q.f<=t),ini=pas[0];
+    /* el plan original: desde el primer saldo, con todos los objetivos */
+    const pp=((S.aportes||{}).filas||[]).filter(q=>apFecha(S,q)<=t||q.k<=ahK(S,t)).reduce((q,w)=>q+apObj(S,w),0),vi=num((S.aportes||{}).base)||b-pp,hoyPlan=vi+pp,dif=b-hoyPlan;
+    const plan=estSerie(hoyPlan,estAport(F,1,0).filter(q=>q[0]>t),F,u.int),igual=Math.abs(dif)<20&&Math.abs(r.p-1)<0.01&&!u.mas;
+    const cor=P=>{const o=P.filter(q=>q.f<=fin);o.push({f:fin,v:estEn(P,fin)});return o},v=estEn(est,fin),meta=num(M.meta)||20000,lle=b>=meta?null:est.find(q=>q.v>=meta);
+    const ap=estAport(F,r.p,u.mas),apF=ap.filter(q=>q[0]<=fin).reduce((q,x)=>q+x[1],0),gan=v-b-apF,tot=est[est.length-1].v,ent=x=>Math.round(x).toLocaleString('es-ES',{useGrouping:'always'})+' €';
+    box.replaceChildren(
+      h('div',{class:'mut'},(u.mas?'Con '+fmt(Math.abs(u.mas))+(u.mas>0?' más':' menos')+' al mes':'Si sigues a este ritmo')+', en '+mesL(fin.slice(0,7)).toLowerCase()+' tendrás'),
+      h('div',{style:'font-size:32px;font-weight:700;line-height:1.15;margin:2px 0 4px'},ent(v)),
+      h('div',{class:'mut',style:'margin-bottom:8px'},u.int&&gan>1?'De ahí, unos '+ent(gan)+' serían intereses.':'Sin contar intereses.'),
+      estGraf(pas,cor(est),igual?[]:[{f:ini.f,v:ini.v},...cor(plan)],lle&&lle.f<=fin?{f:lle.f,v:lle.v>meta*1.1?meta:meta}:null),
+      h('div',{class:'mut',style:'display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;margin-top:4px'},[['3px solid var(--acc)','Lo que llevas'],['2px dashed var(--acc)','Estimación'],...(igual?[]:[['2px dotted var(--mut)','Tu plan']])].map(([c,n])=>h('span',{style:'display:inline-flex;align-items:center;gap:6px'},h('i',{style:'display:inline-block;width:20px;border-top:'+c}),n))),
+      h('div',{class:'chips'},fines.map(([f,n])=>h('button',{class:'chip'+(f===fin?' on':''),onclick:()=>pon('fin',f)},n))),
+      h('div',{class:'list',style:'margin-top:12px'},
+        h('div',{class:'item'},h('div',{style:'min-width:0'},'Tu ritmo',h('div',{class:'mut'},r.n?'Has enviado el '+Math.round(r.p*100)+' % de lo que tocaba en '+(r.n===1?'1 mes':r.n+' meses'):'Aún no hay meses cerrados; uso el plan')),h('b',{class:dif<-20?'neg':'pos'},Math.abs(dif)<20?'Al día':fmt(Math.abs(dif))+(dif>0?' por delante':' por detrás'))),
+        h('div',{class:'item'},h('div',{style:'min-width:0'},'Llegas a '+ent(meta)),h('b',null,b>=meta?'✅ Ya está':lle?mesL(lle.f.slice(0,7)):'Después de '+F.slice(0,4))),
+        (M.hitos||[]).filter(x=>x.f>t).map(x=>h('div',{class:'item'},h('div',{style:'min-width:0'},x.n,h('div',{class:'mut'},mesL(x.f.slice(0,7)).toLowerCase())),h('b',null,ent(estEn(est,x.f)))))));
+  };
+  pinta();
+  const lab=h('div',{style:'margin:14px 0 4px'}),txt=()=>lab.replaceChildren('¿Y si mandas otra cantidad? ',h('b',null,u.mas?(u.mas>0?'+':'−')+fmt(Math.abs(u.mas))+' al mes':'Igual que ahora'));txt();
+  return card('Estimador',box,lab,
+    h('input',{type:'range',min:-500,max:500,step:50,value:u.mas,'aria-label':'Euros de más o de menos al mes',style:'width:100%',oninput:e=>{u.mas=num(e.target.value);txt();pinta()}}),
+    h('div',{style:'margin-top:10px'},field('¿Cuándo llego a…? (€)',h('input',{type:'text',inputmode:'decimal',value:num(M.meta)||20000,onchange:e=>{const v=num(e.target.value);if(v>0){(S.metasAh=S.metasAh||{}).meta=v;commit()}}}))),
+    num(S.trTin)?h('label',{style:'display:flex;gap:10px;align-items:center;margin:12px 0 0'},h('input',{type:'checkbox',checked:u.int,style:'width:20px;height:20px;flex:0 0 auto',onchange:e=>pon('int',e.target.checked)}),h('span',null,'Contar los intereses ('+String(S.trTin).replace('.',',')+' %, ya quitado el 19 % de impuestos)')):null,
+    h('div',{class:'mut',style:'margin-top:8px'},'Es una estimación: el interés puede cambiar y no cuento subidas de sueldo ni gastos grandes.'+(M.baja?' Desde '+mesL(M.baja.f.slice(0,7)).toLowerCase()+' cuento '+fmt(M.baja.imp)+' menos al mes'+(M.baja.n?' ('+M.baja.n+')':'')+'.':'')));
+}
 function vMeta(){
   const t=todayIso(),F=S.aportes.filas,ck=ahK(S,t),k=F.some(r=>r.k===ui.mk)?ui.mk:(F.some(r=>r.k===ck)?ck:F[0].k),i=F.findIndex(r=>r.k===k),w=F[i];
   const obj=apObj(S,w),rl=num(w.real),ex=num(w.ex),hu=ahHu(S,k),tot=r2(rl+ex),falta=r2(obj-rl),pc=obj>0?Math.min(100,Math.round(rl/obj*100)):100;
@@ -1492,6 +1573,7 @@ function vMeta(){
     h('div',{style:'font-size:32px;font-weight:700;line-height:1.15;margin-bottom:6px'},fmt(ahReal(S))),
     ctas(S,'a')?h('div',{class:'list'},it('En '+TRn(),fmt(num(S.tr))),it('En otras cuentas de ahorro',fmt(ctas(S,'a')))):h('div',{class:'mut'},'Todo en '+TRn()+'.'),
     apart(S)>0.004?h('div',{class:'mut',style:'margin-top:6px'},'Aparte tienes '+fmt(apart(S))+' en huchas y en la cuenta del garaje. No cuentan como ahorro: son para gastos que van a llegar.'):null));
+  out.push(estimCard());
   out.push(card('Ahorrado en '+mesL(k).toLowerCase(),
     h('div',{style:'display:flex;align-items:center;justify-content:space-between;gap:8px'},
       h('button',{class:'btn sm ghost','aria-label':'Mes anterior',disabled:i<=0,onclick:()=>sel(F[i-1].k)},'‹'),
@@ -1523,11 +1605,6 @@ function vMeta(){
     h('div',{class:'list'},Y.map(r=>{const st=apEstado(S,r,t);return h('div',{class:'item',role:'button',tabindex:'0',style:'cursor:pointer',onclick:()=>sel(r.k)},
       h('div',{style:'min-width:0'},h('div',{style:r.k===k?'font-weight:700':''},mesL(r.k).split(' ')[0]),h('div',{class:'mut'},st.txt+(num(r.ex)?' · '+fmt(r.ex)+' extra':''))),h('b',null,fmt(apObj(S,r))+' ›'))})),
     h('div',{class:'row',style:'margin-top:10px'},field('Cambiar el objetivo de '+mesL(k).toLowerCase()+' (€)',apIsRep(S,k)?numInput('reparto.colchon'):numInput('aportes.filas.'+i+'.obj')))));
-  const A=ahLargo(S,0),B=ahLargo(S,150);
-  if(A.length)out.push(card('Hasta dónde llegas',
-    h('div',{class:'item',style:'border:0'},h('span',{class:'mut',style:'flex:1'},'En '+TRn()),h('span',{class:'mut',style:'flex:0 0 84px;text-align:right'},'Con el plan'),h('span',{class:'mut',style:'flex:0 0 84px;text-align:right'},'150 € menos al mes')),
-    h('div',{class:'list'},A.map((x,j)=>h('div',{class:'item'},h('div',{style:'flex:1;min-width:0'},x.n,h('div',{class:'mut'},mesL(x.f.slice(0,7)).toLowerCase())),h('b',{class:'pos',style:'flex:0 0 84px;text-align:right'},fmt0(x.b)),h('span',{style:'flex:0 0 84px;text-align:right'},fmt0(B[j].b))))),
-    h('div',{class:'mut',style:'margin-top:8px'},'Sin intereses, sin subidas de sueldo y sin gastos grandes.'+(S.metasAh.baja?' Desde '+mesL(S.metasAh.baja.f.slice(0,7)).toLowerCase()+' cuento '+fmt(S.metasAh.baja.imp)+' menos al mes'+(S.metasAh.baja.n?' ('+S.metasAh.baja.n+')':'')+'.':''))));
   return out;
 }
 const fmt0=v=>Math.round(num(v)/100)*100>=1000?(Math.round(num(v)/100)*100).toLocaleString('es-ES',{useGrouping:'always'})+' €':fmt(v);
