@@ -1651,6 +1651,14 @@ function estGraf(pas,est,plan,meta){
   svg.addEventListener('pointerdown',mira);svg.addEventListener('pointermove',mira);svg.addEventListener('pointerleave',()=>{cur.setAttribute('visibility','hidden');pt.setAttribute('visibility','hidden')});
   return h('div',null,svg,lec);
 }
+/* reparto entre efectivo e inversión en una fecha: lo que se invierte sale del efectivo */
+function estInv(L,fin,int,an){
+  const m=invPlan(),d=num(invS().dia)||3,t=todayIso(),C=[];if(!(m>0)&&!invOps().length)return null;
+  let [y,k]=t.split('-').map(Number);for(let i=0;i<240;i++){const f=monthDay(y,k,d);if(f>fin)break;if(f>=t&&!invOps().some(o=>o.f.slice(0,7)===f.slice(0,7)))C.push([f,m]);k++;if(k>12){k=1;y++}}
+  const v0=invOps().length?(invVal()==null?invCoste():invVal()):0,cre=(v,a,b)=>v*Math.pow(1+an/100,(dn(b)-dn(a))/365.25);
+  const ef=estSerie(num(S.tr)-invCoste(),L.concat(C.map(([f,q])=>[f,-q])).sort((a,b)=>a[0].localeCompare(b[0])),fin,int);
+  return {ef:estEn(ef,fin),inv:cre(v0,t,fin)+C.reduce((q,[f,x])=>q+cre(x,f,fin),0),puesto:invCoste()+C.reduce((q,x)=>q+x[1],0)};
+}
 function estimCard(){
   const u=ui.estim||(ui.estim={mas:0,int:true,fin:''}),t=todayIso(),box=h('div'),M=S.metasAh||{},pon=(k,v)=>{u[k]=v;pinta()};
   const pinta=()=>{
@@ -1662,11 +1670,12 @@ function estimCard(){
     const cor=P=>{const o=P.filter(q=>q.f<=fin);o.push({f:fin,v:estEn(P,fin)});return o},v=estEn(est,fin),meta=num(M.meta)||20000,lle=b>=meta?null:est.find(q=>q.v>=meta);
     const ap=estAport(F,r.p,u.mas),apF=ap.filter(q=>q[0]<=fin).reduce((q,x)=>q+x[1],0),gan=v-b-apF,tot=est[est.length-1].v,ent=x=>Math.round(x).toLocaleString('es-ES',{useGrouping:'always'})+' €';
     box.replaceChildren(
-      h('div',{class:'mut'},(u.mas?'Con '+fmt(Math.abs(u.mas))+(u.mas>0?' más':' menos')+' al mes':'Si sigues a este ritmo')+', en '+mesL(fin.slice(0,7)).toLowerCase()+' tendrás'),
+      h('div',{class:'mut'},(u.mas?'Con '+fmt(Math.abs(u.mas))+(u.mas>0?' más':' menos')+' al mes':'Si sigues a este ritmo')+', en '+mesL(fin.slice(0,7)).toLowerCase()+' tendrás'+(invPlan()>0||invOps().length?', si todo está en efectivo':'')),
       h('div',{style:'font-size:32px;font-weight:700;line-height:1.15;margin:2px 0 4px'},ent(v)),
       h('div',{class:'mut',style:'margin-bottom:8px'},u.int&&gan>1?'De ahí, unos '+ent(gan)+' serían intereses.':'Sin contar intereses.'),
       estGraf(pas,cor(est),igual?[]:[{f:ini.f,v:ini.v},...cor(plan)],lle&&lle.f<=fin?{f:lle.f,v:lle.v>meta*1.1?meta:meta}:null),
       h('div',{class:'mut',style:'display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;margin-top:4px'},[['3px solid var(--acc)','Lo que llevas'],['2px dashed var(--acc)','Estimación'],...(igual?[]:[['2px dotted var(--mut)','Tu plan']])].map(([c,n])=>h('span',{style:'display:inline-flex;align-items:center;gap:6px'},h('i',{style:'display:inline-block;width:20px;border-top:'+c}),n))),
+      (I=>{if(!I)return null;const N=I(6),M=N.ef+N.puesto*.7,fl=(a,b,c)=>h('div',{class:'item'},h('span',null,a),h('b',{class:c||''},b));return h('div',{style:'margin-top:12px;padding:12px;border-radius:10px;background:var(--acc2)'},h('b',null,'Con '+fmt(invPlan())+' de ese dinero invertidos cada mes'),h('div',{class:'list',style:'margin-top:4px'},fl('En efectivo',ent(N.ef)),fl('Invertido, si rinde un 6 %',ent(N.inv)),fl('En total',ent(N.ef+N.inv),'pos'),fl('Antes, todo en efectivo',ent(v)),fl('Si la inversión acaba perdiendo un 30 %',ent(M),'neg')),h('div',{class:'mut',style:'margin-top:6px'},'Invertir no baja lo que ahorras: lo cambia de sitio. De lo invertido habrías puesto '+ent(N.puesto)+'.'))})(estInv(ap,fin,u.int,6)?an=>estInv(ap,fin,u.int,an):null),
       h('div',{class:'chips'},fines.map(([f,n])=>h('button',{class:'chip'+(f===fin?' on':''),onclick:()=>pon('fin',f)},n))),
       h('div',{class:'list',style:'margin-top:12px'},
         h('div',{class:'item'},h('div',{style:'min-width:0'},'Tu ritmo',h('div',{class:'mut'},r.n?'Has enviado el '+Math.round(r.p*100)+' % de lo que tocaba en '+(r.n===1?'1 mes':r.n+' meses'):'Aún no hay meses cerrados; uso el plan')),h('b',{class:dif<-20?'neg':'pos'},Math.abs(dif)<20?'Al día':fmt(Math.abs(dif))+(dif>0?' por delante':' por detrás'))),
