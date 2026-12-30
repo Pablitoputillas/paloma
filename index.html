@@ -299,7 +299,7 @@ option{background:#0d3853;color:var(--ink)}
 .water{display:flex;gap:7px;flex-wrap:wrap;margin:6px 0 10px}.vaso{width:30px;height:38px;border-radius:6px 6px 12px 12px;border:2px solid rgba(127,205,242,.45);background:transparent;cursor:pointer;transition:all .25s}.vaso.on{background:#0a78ad;border-color:transparent}
 .q-row{display:flex;align-items:center;justify-content:space-between;gap:10px}.step{display:flex;align-items:center;gap:8px}.vz{min-width:22px;text-align:center;font-size:17px}
 .pill{border:1px solid var(--line);background:rgba(255,255,255,.07);color:var(--ink);border-radius:999px;min-width:34px;height:34px;padding:0 12px;font:inherit;font-weight:700;cursor:pointer;transition:background .15s}.pill:hover{background:var(--acc2)}
-.qnav{display:flex;align-items:center;gap:8px}.qn-t{flex:1;text-align:center;font-family:var(--serif);font-size:18px;font-weight:700;text-transform:capitalize}
+.qnav{display:flex;align-items:center;gap:8px}.qn-t{flex:1;text-align:center;font-family:var(--serif);font-size:18px;font-weight:700}.qn-t::first-letter,.cap1::first-letter{text-transform:uppercase}.cap1{display:inline-block}
 .wk{display:grid;grid-template-columns:repeat(7,minmax(168px,1fr));gap:10px;overflow-x:auto;padding-bottom:6px;scroll-snap-type:x proximity}
 .wcol{scroll-snap-align:start;background:var(--card);border:1px solid var(--line);border-radius:20px;padding:12px;display:flex;flex-direction:column;min-width:0}
 .wcol.hoy{border-color:rgba(127,205,242,.7);box-shadow:0 0 0 1px rgba(127,205,242,.3)}
@@ -780,7 +780,7 @@ function vAportes(){
     const f=apFecha(S,r),pago=apPago(S,r),st=apEstado(S,r,t),c=apCiclo(S,r),pm=P.mes[r.k]||{bal:0},dec=apIsRep(S,r.k);
     const mn=new Date(r.k+'-15T12:00:00').toLocaleDateString('es-ES',{month:'long',year:'numeric'});
     return h('div',{style:'padding:10px 0;border-top:1px solid var(--line)'},
-      h('div',{style:'display:flex;justify-content:space-between;align-items:baseline;gap:8px'},h('b',{style:'text-transform:capitalize'},mn),h('span',{class:'tag',style:'margin:0;color:'+(col[st.k]||'var(--mut)')},st.txt)),
+      h('div',{style:'display:flex;justify-content:space-between;align-items:baseline;gap:8px'},h('b',{class:'cap1'},mn),h('span',{class:'tag',style:'margin:0;color:'+(col[st.k]||'var(--mut)')},st.txt)),
       h('div',{class:'mut'},'Cobras el '+nice(pago)+' · aportas el '+nice(f)),
       h('div',{class:'row',style:'margin-top:6px'},field('Objetivo (€)',dec?numInput('reparto.colchon'):numInput('aportes.filas.'+i+'.obj')),field('Aportado de verdad (€)',realInput(i))),
       h('div',{style:'margin-top:6px'},txtInput('aportes.filas.'+i+'.nota','Qué viene después (viaje, campo…)')),
@@ -1438,7 +1438,7 @@ function miniCal(items,key){
   return card(null,
     h('div',{class:'row',style:'align-items:center;flex-wrap:nowrap;margin-bottom:8px'},
       h('button',{class:'btn sm ghost',style:'flex:0 0 auto',disabled:s.m<=minM,onclick:()=>{s.m=addM(-1);render()}},'‹'),
-      h('b',{style:'text-align:center;text-transform:capitalize'},new Date(cy,cm-1,1).toLocaleDateString('es-ES',{month:'long',year:'numeric'})),
+      h('b',{style:'text-align:center',class:'cap1'},new Date(cy,cm-1,1).toLocaleDateString('es-ES',{month:'long',year:'numeric'})),
       h('button',{class:'btn sm ghost',style:'flex:0 0 auto',disabled:s.m>=maxM,onclick:()=>{s.m=addM(1);render()}},'›')),
     h('div',{style:'display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px'},cells),
     sel||sb?h('div',{class:'list',id:'caldet',style:'margin-top:10px'},sb?bajaRow(sb.x):null,(sel||[]).map(itemRow)):h('div',{class:'mut',style:'margin-top:8px'},'Toca un día marcado para ver el detalle.'));
@@ -2274,7 +2274,7 @@ function vPlan(){
   let nB=0,nQ=0;rows.forEach(r=>{if(r.m==='b')nB++;else if(r.m==='q')nQ++});
   const cards=Object.keys(byM).sort().map(m=>{
     const L=byM[m],b=L.filter(r=>r.m==='b').length;
-    return h('div',{style:'margin-bottom:10px'},h('div',{style:'display:flex;justify-content:space-between;align-items:baseline'},h('b',{style:'text-transform:capitalize'},new Date(m+'-15T12:00:00').toLocaleDateString('es-ES',{month:'long',year:'numeric'})),h('span',{class:'mut'},'bajas '+b+' de '+L.filter(r=>r.m==='b'||r.m==='q').length)),
+    return h('div',{style:'margin-bottom:10px'},h('div',{style:'display:flex;justify-content:space-between;align-items:baseline'},h('b',{class:'cap1'},new Date(m+'-15T12:00:00').toLocaleDateString('es-ES',{month:'long',year:'numeric'})),h('span',{class:'mut'},'bajas '+b+' de '+L.filter(r=>r.m==='b'||r.m==='q').length)),
       h('div',{class:'list'},L.map(r=>h('div',{class:'item'},
         h('div',{style:'min-width:0'},h('div',null,nice(r.f)+' (sáb)'),h('div',{class:'mut'},r.why)),
         (r.m==='b'||r.m==='q')?h('button',{class:'chip on',style:'flex:0 0 auto',onclick:()=>{S.findes=S.findes||{};S.findes[r.f]=r.m==='b'?'q':'b';commit()}},r.m==='b'?'🏠 Bajar':'📍 Quedarte'):h('span',{class:'tag',style:'margin:0'},r.m==='v'?'en casa':'—')))));
@@ -2407,7 +2407,7 @@ function vCal(){
   const cal=card('Agenda',h('div',{class:'calwrap'},h('div',{class:'calL'},
     h('div',{class:'row',style:'align-items:center;flex-wrap:nowrap;margin-bottom:8px'},
       h('button',{class:'btn sm ghost',style:'flex:0 0 auto',disabled:cm<=minM,onclick:()=>{ui.calMonth=addM(-1);render()}},'‹'),
-      h('b',{style:'text-align:center;text-transform:capitalize'},new Date(cy,cmo-1,1).toLocaleDateString('es-ES',{month:'long',year:'numeric'})),
+      h('b',{style:'text-align:center',class:'cap1'},new Date(cy,cmo-1,1).toLocaleDateString('es-ES',{month:'long',year:'numeric'})),
       h('button',{class:'btn sm ghost',style:'flex:0 0 auto',disabled:cm>=maxM,onclick:()=>{ui.calMonth=addM(1);render()}},'›')),
     h('div',{style:'display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px'},cells),
     h('div',{class:'mut',style:'margin-top:6px'},'Puntos: 🟠 estudios (exámenes, entregas) · 🟢 ⟦ml⟧ · 🟣 personal (cumples, citas, seguro, ITV). El importe es lo que entra (verde) o sale (rojo).'+(PERF.acad?' 🏠 = sábado en casa, 📍 = te quedas.':'')+' Toca un día para ver el detalle.')),h('div',{class:'calR'},detail)));
