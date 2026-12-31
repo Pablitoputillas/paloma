@@ -1238,8 +1238,18 @@ function vInv(){
         h('div',{class:'mut',style:'margin-top:8px'},'En porcentaje, para poder compararlos. «Tu mezcla» es tu reparto: '+(V.plan||[]).filter(x=>PROD[x.t]).map(x=>Math.round(num(x.m)/invPlan()*100)+' % '+PROD[x.t].n).join(' y ')+'. Cierre del '+nice(u)+'.')))}
     er.forEach(k=>out.push(card(PROD[k].n,h('div',{class:'mut'},(px.datos[k]||{}).err||'Sin precios todavía.'))));
     const pl=(V.plan||[]).filter(x=>PROD[x.t]&&invSerie(x.t).length>40);
-if(pl.length){const Q=[];for(let i=12;i>=1;i--){const f=masMes(t,-i);pl.forEach(x=>{if(invEn(invSerie(x.t),f))Q.push({t:x.t,f,eur:num(x.m)})})}
-      if(Q.length){const G=desglose(Q),g=G.v==null?0:r2(G.v-G.e);out.push(card('Si hubieras empezado hace un año',h('div',{style:'font-size:26px;font-weight:700;line-height:1.2',class:col(g)},sgn0(g)+' ('+pctT(G.e?g/G.e*100:0)+')'),h('div',{style:'margin-top:2px'},dondeTxt(G)),desgTabla(G),eurGraf(Q,G),h('div',{class:'mut',style:'margin-top:8px'},'Con tu plan de '+fmt(invPlan())+' al mes durante 12 meses. El % es menor que el del año entero porque el dinero entra poco a poco: lo del último mes casi no ha tenido tiempo de moverse. El año que viene puede ser muy distinto.')))}}
+if(pl.length){
+      const alta=(HOJA&&HOJA.alta)||'',mn=pl.map(x=>invSerie(x.t)[0][0]).sort().pop().slice(0,7),op=[['1','Hace un año',masMes(t,-12).slice(0,7)],['3','Hace 3 años',masMes(t,-36).slice(0,7)],...(alta&&alta.slice(0,7)>=mn?[['a','Desde que cobro',alta.slice(0,7)]]:[])].filter(x=>x[2]>=mn),sd=ui.simD||(ui.simD=alta&&op.some(x=>x[0]==='a')?'a':'1'),ini=/^\d{4}-/.test(sd)?sd:(op.find(x=>x[0]===sd)||op[0]||['','',mn])[2];
+      const Q=[];{let [y,m]=ini.split('-').map(Number);for(let i=0;i<400;i++){const f=monthDay(y,m,31);if(f>=t)break;pl.forEach(x=>{if(invEn(invSerie(x.t),f))Q.push({t:x.t,f,eur:num(x.m)})});m++;if(m>12){m=1;y++}}}
+      const n=new Set(Q.map(o=>o.f)).size;
+      if(n){const G=desglose(Q),g=G.v==null?0:r2(G.v-G.e),an=n>=12?tir(Q,G.v):null;out.push(card('¿Y si hubieras empezado antes?',
+        h('div',{class:'chips',style:'margin:0 0 8px'},op.map(([k,q])=>h('button',{class:'chip'+(sd===k?' on':''),style:'min-height:40px',onclick:()=>{ui.simD=k;render()}},q))),
+        field('O elige el mes',h('input',{type:'month',value:ini,min:mn,max:masMes(t,-1).slice(0,7),onchange:e=>{if(e.target.value){ui.simD=e.target.value<mn?mn:e.target.value;render()}}})),
+        h('div',{class:'mut',style:'margin-top:12px'},'Con '+fmt(invPlan())+' al mes desde '+mesL(ini).toLowerCase()+', hoy tendrías'),
+        h('div',{style:'font-size:32px;font-weight:700;line-height:1.15'},G.v==null?'—':fmt0i(G.v)),
+        h('div',{style:'font-weight:700;margin:2px 0',class:col(g)},sgn0(g)+' ('+pctT(G.e?g/G.e*100:0)+')'),h('div',null,dondeTxt(G)),desgTabla(G),
+        an==null?null:h('div',{class:'item',style:'border-top:1px solid var(--line)'},h('span',null,'Rentabilidad media al año'),h('b',{class:col(an)},pctT(an))),eurGraf(Q,G),
+        h('div',{class:'mut',style:'margin-top:8px'},n+' compras, una a fin de cada mes, con los precios reales de esos días. Sin comisiones ni impuestos. Lo que pasó no dice lo que va a pasar.')))}}
   }
   {const bo=bolaCard();if(bo)out.push(bo)}
   out.push(card('Apuntar una compra',h('div',{class:'row'},field('Qué',h('select',{onchange:e=>{nf.t=e.target.value}},Object.keys(PROD).map(k=>h('option',{value:k,selected:nf.t===k},PROD[k].n)))),field('Día',h('input',{type:'date',value:nf.f,max:t,onchange:e=>{nf.f=e.target.value||t}}))),
