@@ -417,11 +417,26 @@ function session(){
 }
 sb.auth.onAuthStateChange((ev,s)=>{if(ev==='SIGNED_OUT'){sessP=null;location.reload()}});
 async function quien(){try{const {data}=await sb.from('miembros').select('admin').maybeSingle();window.palomaWeb.admin=!!(data&&data.admin)}catch(e){}}
-window.palomaWeb={admin:false,setPriv:L=>setPriv(L),iaLista:()=>iaLista(),precios:async L=>{const {data:{session:se}}=await sb.auth.getSession(),r=await fetch(URL_+'/functions/v1/precios',{method:'POST',headers:{'Content-Type':'application/json',apikey:KEY,Authorization:'Bearer '+(se?se.access_token:KEY)},body:JSON.stringify({q:L})});if(!r.ok)throw new Error('precios '+r.status);return r.json()},salir:()=>sb.auth.signOut(),
+window.palomaWeb={admin:false,setPriv:L=>setPriv(L),iaLista:()=>iaLista(),precios:async L=>{const {data:{session:se}}=await sb.auth.getSession(),r=await fetch(URL_+'/functions/v1/precios',{method:'POST',headers:{'Content-Type':'application/json',apikey:KEY,Authorization:'Bearer '+(se?se.access_token:KEY)},body:JSON.stringify({q:L})});if(!r.ok)throw new Error('precios '+r.status);return r.json()},salir:async()=>{try{await window.palomaWeb.avisos.quitar()}catch(e){}return sb.auth.signOut()},
   async invitar(){const {data,error}=await sb.rpc('crear_invitacion');if(error)throw error;return data},
   async clave(password){const {error}=await sb.auth.updateUser({password});if(error)throw error},
   async borrar(){const {data}=await sb.storage.from('archivos').list(UID,{limit:1000});if(data&&data.length)await sb.storage.from('archivos').remove(data.map(f=>UID+'/'+f.name));
     const {error}=await sb.rpc('borrar_mi_cuenta');if(error)throw error;await sb.auth.signOut({scope:'local'}).catch(()=>{});location.reload()}};
+/* avisos push: el alta es por aparato */
+(function(){
+  const vale='serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;let sub=null,listo=false;
+  const fn=async p=>{const {data:{session:se}}=await sb.auth.getSession(),r=await _fetch(URL_+'/functions/v1/avisos',{method:'POST',headers:{'Content-Type':'application/json',apikey:KEY,Authorization:'Bearer '+(se?se.access_token:KEY)},body:JSON.stringify(p)});if(!r.ok)throw new Error('avisos '+r.status);return r.json()};
+  const u8=x=>Uint8Array.from(atob(x.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
+  const ap=()=>{const u=navigator.userAgent;return (/iPad|Tablet/i.test(u)||(/Android/i.test(u)&&!/Mobile/i.test(u))?'Tableta':/Android|iPhone/i.test(u)?'Móvil':'Ordenador')};
+  window.palomaWeb.avisos={
+    estado:()=>!vale?'no-vale':sub&&Notification.permission==='granted'?'si':'no',puesto:()=>!!sub,
+    async activar(){if(await Notification.requestPermission()!=='granted')throw new Error('permiso');const {pub}=await fn({}),reg=await navigator.serviceWorker.ready;
+      let s=await reg.pushManager.getSubscription();if(!s)s=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:u8(pub)});await fn({alta:s.toJSON(),aparato:ap()});sub=s},
+    async quitar(){const s=sub;if(!s)return;const {error}=await sb.from('push_subs').delete().eq('endpoint',s.endpoint);if(error)throw error;await s.unsubscribe();sub=null},
+    async poner(items){const {error}=await sb.rpc('poner_avisos',{items});if(error)throw error},
+    async prueba(){return (await fn({prueba:true})).ok}};
+  if(vale)navigator.serviceWorker.ready.then(r=>r.pushManager.getSubscription()).then(s=>{sub=s;listo=true;window.dispatchEvent(new Event('avisos'))}).catch(()=>{});
+})();
 const mkSnap=row=>({exists:!!row,data:()=>row?row.data:undefined});
 const store={doc(path){return{
   async get(){const {data,error}=await sb.from('docs').select('data').eq('user_id',UID).eq('path',path).maybeSingle();if(error)throw error;return mkSnap(data)},
@@ -914,7 +929,7 @@ async function save(){
   if(store&&lastN>300&&nAcad(data)<lastN*0.5){dirty=false;toastG('No he guardado: faltan datos respecto a la nube. Recarga la página.');return}
   if(store&&looksReset(data,BK)){dirty=false;chkRestore();return}
   dirty=false;
-  try{if(store){await store.doc('finanzas/estado').set(data);saveBackup(data)}else localStorage.setItem('fin-estado',JSON.stringify(data))}catch(e){}
+  try{if(store){await store.doc('finanzas/estado').set(data);saveBackup(data);avSync()}else localStorage.setItem('fin-estado',JSON.stringify(data))}catch(e){}
 }
 async function initStore(){
   try{store=await claude.use('db')}catch(e){store=null}
@@ -932,7 +947,7 @@ async function initStore(){
       if(dirty&&!old)return;
       const m=merge(DEF,mig(JSON.parse(JSON.stringify(raw))));delete m.updated;storeReady=true;lastN=nAcad(m);
       if(JSON.stringify(m)===JSON.stringify(S)&&!old)return;
-      S=m;render();if(old)commit();chkRestore();
+      S=m;render();if(old)commit();chkRestore();avSync();
     })}catch(e){}
   }else{
     try{const t=localStorage.getItem('fin-estado');if(t){S=merge(DEF,mig(JSON.parse(t)));render()}}catch(e){}
@@ -1567,9 +1582,12 @@ function menteRow(x){
     (x.id.startsWith('sf')&&ui.pfe)?h('div',{style:'margin-top:8px'},h('input',{type:'date',min:todayIso(),'aria-label':'Fecha del plan',onchange:e=>{const c=S.vida.citas.find(z=>z.n===ui.pfe);if(c&&e.target.value){c.f=e.target.value;ui.pfe=null;commit()}}})):null,
     h('div',{class:'mtb'},x.b.map(([l,f],i)=>h('button',{class:'btn sm'+(i?' ghost':''),onclick:f},l)),h('button',{class:'btn sm ghost',onclick:()=>{S.aten=S.aten||{};S.aten[x.id]=fromDn(dn(todayIso())+1);commit()}},'Mañana'))));
 }
+/* recordatorio en Inicio hasta que se activen los avisos en este aparato */
+const avTira=()=>{const w=PW().avisos;let no=0;try{no=localStorage.getItem('avno')}catch(e){}if(!w||no||w.estado()!=='no')return null;return h('div',{class:'mt'},h('div',{style:'min-width:0;flex:1'},h('div',{class:'mtt'},'🔔 Activa los avisos en este móvil'),h('div',{class:'mut'},'Paloma te avisará aunque esté cerrada.'),h('div',{class:'mtb'},h('button',{class:'btn sm',onclick:()=>{go('dat');irA('avisos')}},'Activar'),h('button',{class:'btn sm ghost',onclick:()=>{try{localStorage.setItem('avno','1')}catch(e){}render()}},'Ahora no'))))};
 function menteCard(){
   const L=mente(S,todayIso()),n=ui.mtAll?L.length:4;
   return h('div',{class:'card wide','data-t':'Paloma está atenta',id:'atenta'},h('div',{style:'display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:6px'},h('h2',{style:'margin:0'},'Paloma está atenta'),L.length?h('span',{class:'pil p wa'},svgI('aviso'),L.length+(L.length===1?' aviso':' avisos')):null),
+    avTira(),
     L.length?h('div',{class:'mtl'},L.slice(0,n).map(menteRow)):h('div',{class:'mut'},'Todo en orden. No tienes nada pendiente hoy.'),
     L.length>4?h('div',{style:'margin-top:10px'},h('button',{class:'btn sm ghost',onclick:()=>{ui.mtAll=!ui.mtAll;render()}},ui.mtAll?'Ver solo lo importante':'Ver '+(L.length-4)+' más')):null);
 }
@@ -2965,6 +2983,7 @@ function vDat(){
     PERF.acad?null:card('Huchas',h('div',{class:'mut',style:'margin-bottom:8px'},'Para apartar dinero: viajes, seguros, emergencias…'),h('div',{class:'list'},S.huchasDet.map((x,i)=>h('div',{class:'item'},h('span',null,x.n+' · '+fmt(x.saldo)),h('button',{class:'btn sm ghost',onclick:()=>{S.huchasDet.splice(i,1);S.ahorros=S.ahorros.filter(a=>a.n!==x.n);commit()}},'Quitar')))),
       h('div',{class:'row',style:'margin-top:8px'},field('Nueva hucha',h('input',{type:'text',value:ui.hn||'',onchange:e=>ui.hn=e.target.value})),field('Al mes (€)',h('input',{type:'text',inputmode:'decimal',value:ui.hm||'',onchange:e=>ui.hm=e.target.value}))),
       h('div',{style:'margin-top:8px'},h('button',{class:'btn sm',onclick:()=>{const n=(ui.hn||'').trim();if(!n||S.huchasDet.some(x=>x.n===n))return;S.huchasDet.push({n,saldo:0});S.ahorros.push({n,mes:num(ui.hm)});ui.hn=ui.hm='';commit()}},'Añadir hucha'))),
+    PERF.web?avisosCard():null,
     PERF.web?cuentaCard():card(null,h('div',{class:'mut'},'Los datos se guardan en tu cuenta y solo los ve quien abra esta página.'))
   ];
 }
@@ -2972,6 +2991,53 @@ function vDat(){
 
 /* ---------- cuenta (versión web) ---------- */
 const PW=()=>window.palomaWeb||{};
+
+/* ---------- avisos en el móvil (versión web): la app prepara la cola y el servidor la envía a su hora ---------- */
+const AVG=[['pagos','Pagos y ahorro'],['inv','Compras de inversión'],['est','Exámenes y entregas'],['fechas','Planes, cumpleaños y agenda'],['coche','Coche y moto: ITV y seguro'],['vie','Viernes: anotar los gastos']];
+const avCfg=()=>Object.assign({hora:'08:45',ocul:false,q:{}},S.push||{});
+function avDia(f){
+  const T=dn(f),C=avCfg(),on=k=>C.q[k]!==false,o=[],A=S.vida.acad||{},add=(g,l,tx)=>{if(on(g)&&!o.some(x=>x.tx===tx))o.push({g,l,tx:tx.length>110?tx.slice(0,107).replace(/\s+\S*$/,'')+'…':tx})},en=(g,d)=>g.includes(d),cap=x=>x[0].toUpperCase()+x.slice(1);
+  pendV(S).filter(p=>p.f).forEach(p=>{const d=dn(p.f)-T;if(d===0)add('pagos',3,'Hoy: '+p.n+', '+fmt(p.imp));else if(d===-2)add('pagos',2,'Sin cerrar: '+p.n+', '+fmt(p.imp))});
+  events(S,fromDn(T+1),fromDn(T+1)).filter(e=>e.t==='deuda'||(e.t==='gasto'&&e.imp<=-20&&!pendV(S).some(p=>p.n===e.n))).forEach(e=>add('pagos',2,'Mañana se cobra '+e.n+', '+fmt(-e.imp)));
+  if(hayPlanAh()){const w=((S.aportes||{}).filas||[]).find(x=>!apHecho(x)&&apObj(S,x)>0&&apFecha(S,x)===f);if(w)add('pagos',3,'Toca mandar '+fmt(apObj(S,w))+' a '+TRn())}
+  if(invPlan()>0&&invProx(f).includes(f))add('inv',2,'Hoy se compran '+fmt(invPlan())+' de tu plan de inversión. Mira en '+TRn()+' que haya salido');
+  if(mod('est'))(A.tareas||[]).filter(x=>x.f&&!x.hecho).forEach(x=>{const d=dn(x.f)-T,ex=x.t==='examen';if(en(ex?[7,3,1]:[3,1],d))add('est',d<=1?3:2,cap(dLabel(d))+(ex?', examen: ':': ')+(x.asig?x.asig+(ex?', '+x.n:' · '+x.n):x.n))});
+  if(mod('mil'))(A.mil||[]).filter(x=>x.f).forEach(x=>{const d=dn(x.f)-T;if(en([7,1],d))add('fechas',2,cap(dLabel(d))+': '+x.n)});
+  (S.vida.citas||[]).filter(x=>x.f&&!x.ok).forEach(x=>{const d=dn(x.f)-T;if(en([1,0],d))add('fechas',3,cap(dLabel(d))+': '+x.n)});
+  (S.vida.fechas||[]).forEach(x=>{const an=x.t==='aniv',d=dn(nextOcc(x.m,x.d,f))-T;if(en(an?[21,7,0]:[10,3,0],d)&&!/, yo$/.test(x.n))add('fechas',d?2:3,(an?'':'Cumpleaños, ')+x.n+': '+dLabel(d))});
+  if(mod('coche'))(S.vida.veh||[]).forEach(v=>{
+    if(v.itv&&v.itv.f&&v.itv.conf){const d=dn(v.itv.f)-T;if(en([30,14,7,1],d))add('coche',2,'ITV de '+v.n+': '+dLabel(d))}
+    if(v.seg&&v.seg.f){const d=dn(rollF(v.seg.f,1,f))-T;if(en([45,33,15,7,1],d))add('coche',2,'Seguro de '+v.n+': '+dLabel(d)+(d===33?'. Si quieres cambiarte, avisa ya':''))}});
+  return o.sort((a,b)=>b.l-a.l);
+}
+function avCola(){
+  const C=avCfg(),t=todayIso(),o=[],oc=x=>C.ocul?x.replace(/\d[\d.,]*\s?€/g,'•• €'):x,en=(f,hm)=>{const [y,m,d]=f.split('-').map(Number),[a,b]=hm.split(':').map(Number);return new Date(y,m-1,d,a,b)};
+  for(let i=0;i<45;i++){
+    const f=fromDn(dn(t)+i),L=avDia(f),c=en(f,C.hora);
+    if(L.length&&c>Date.now()+6e4){const M=L.slice(0,5).map(x=>oc(x.tx));if(L.length>5)M.push('Y '+(L.length-5)+' más');o.push({id:'dia:'+f,cuando:c.toISOString(),titulo:L.length===1?'Paloma':'Paloma: '+L.length+' cosas para hoy',cuerpo:L.length===1?M[0]:M.map(x=>'• '+x).join('\n').slice(0,590),ir:'atenta'})}
+    const v=en(f,'19:15');if(C.q.vie!==false&&v.getDay()===5&&v>Date.now()+6e4)o.push({id:'vie:'+f,cuando:v.toISOString(),titulo:'Paloma: cierre de la semana',cuerpo:'Anota lo que has gastado desde el lunes y pon el saldo del banco. Es un minuto.',ir:'hoy'});
+  }
+  return o;
+}
+let avT=0,avU='';window.addEventListener('avisos',()=>{avSync();if(storeReady)render()});
+const avSync=()=>{const w=PW().avisos;if(!w||!storeReady||!w.puesto())return;clearTimeout(avT);avT=setTimeout(async()=>{try{const L=avCola(),k=JSON.stringify(L);if(k===avU)return;await w.poner(L);avU=k}catch(e){}},2500)};
+function avisosCard(){
+  const w=PW().avisos;if(!w)return null;
+  const C=avCfg(),st=w.estado(),pon=(k,v)=>{S.push=Object.assign(avCfg(),{[k]:v});commit()},b=(l,f,g)=>h('button',{class:'btn sm'+(g?' ghost':''),disabled:!!ui.avB,onclick:f},l),
+    hz=async f=>{ui.avB=true;ui.avE='';render();try{await f()}catch(e){ui.avE=e.message==='permiso'?'El móvil tiene bloqueadas las notificaciones de Paloma. Actívalas en Ajustes del móvil, Notificaciones.':'No he podido hacerlo. Inténtalo en un rato.'}ui.avB=false;render()},
+    ck=(l,v,f)=>h('label',{style:'display:flex;gap:10px;align-items:center;font-size:16px;color:var(--ink);margin:0;min-height:36px'},h('input',{type:'checkbox',style:'width:20px;height:20px;flex:0 0 auto',checked:v,onchange:e=>f(e.target.checked)}),h('span',null,l)),
+    L=st==='si'?avCola().slice(0,3):[];
+  return h('div',{class:'card','data-t':'Avisos en este móvil',id:'avisos'},h('h2',null,'Avisos en este móvil'),
+    st==='no-vale'?h('div',{class:'mut'},'Este navegador no permite avisos. Abre Paloma desde el icono de la pantalla de inicio.'):
+    st!=='si'?h('div',null,h('div',{class:'mut',style:'margin-bottom:10px'},'Paloma te avisa ella misma, aunque la app esté cerrada: un resumen por la mañana, solo si hay algo, y los viernes un recordatorio para apuntar los gastos.'),b(ui.avB?'Activando…':'Activar avisos',()=>hz(async()=>{await w.activar();avU='';await w.poner(avCola());await w.prueba()}))):
+    h('div',null,h('div',{class:'pos',style:'margin-bottom:10px'},'Activados en este móvil'),
+      field('Hora del resumen',h('input',{type:'time',value:C.hora,onchange:e=>{if(/^\d\d:\d\d$/.test(e.target.value))pon('hora',e.target.value)}})),
+      h('div',{style:'display:grid;gap:4px;margin:12px 0'},h('div',{class:'mut'},'De qué quieres que te avise'),AVG.filter(([k])=>(k!=='est'||mod('est'))&&(k!=='coche'||mod('coche'))&&(k!=='inv'||invPlan()>0)).map(([k,l])=>ck(l,C.q[k]!==false,v=>pon('q',Object.assign({},C.q,{[k]:v})))),h('div',{class:'mut',style:'margin-top:8px'},'Privacidad'),ck('Ocultar los importes en la pantalla bloqueada',C.ocul,v=>pon('ocul',v))),
+      L.length?h('div',{style:'margin-bottom:12px'},h('b',null,'Próximos avisos'),h('div',null,L.map(x=>h('div',{style:'padding:10px 0;border-bottom:1px solid var(--line)'},h('div',{style:'white-space:pre-line;overflow-wrap:anywhere'},x.cuerpo,h('div',{class:'mut'},nice(todayDe(x.cuando))+', '+new Date(x.cuando).toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'}))))))):null,
+      h('div',{class:'mtb'},b('Enviar una prueba',()=>hz(async()=>{if(!await w.prueba())throw new Error('x');toastG('Prueba enviada')})),b('Desactivar en este móvil',()=>hz(()=>w.quitar()),1))),
+    ui.avE?h('div',{class:'neg',style:'margin-top:10px'},ui.avE):null);
+}
+const todayDe=x=>{const d=new Date(x);return d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate())};
 function bajar(nombre,txt){const u=URL.createObjectURL(new Blob([txt],{type:'application/json'})),a=h('a',{href:u,download:nombre});document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),2000)}
 const USOS=[['g','Para gastar'],['a','Ahorro']];
 function ctasCard(){
