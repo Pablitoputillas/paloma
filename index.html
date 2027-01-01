@@ -1903,7 +1903,9 @@ const hisV=(q,c)=>c==='todo'?num(q.d)+num(q.a)+num(q.h)+num(q.t):num(q[c]);
 /* lo de ahora mismo, para enlazar el último extracto con hoy */
 const hisHoy=()=>({hoy:1,f:todayIso(),d:ownSaldo(S),a:num(S.ahorroCaixa),h:totH(S),t:num(S.tr)-invCoste()+(invVal()==null?invCoste():invVal()),deu:num((S.prestamo||{}).cuota)*Math.max(0,num((S.prestamo||{}).n))});
 /* entra y sale: junto, solo lo de fuera; por cuenta, también los traspasos */
-function hisES(q,c){if(c==='todo')return [hSum(q.i),hSum(q.o)];if(c==='d')return [hSum(q.i)+num(q.x[0]),hSum(q.o)-num(q.x[1])];const m=q['m'+c]||[0,0];return [num(m[0]),-num(m[1])]}
+/* lo que se pagó desde la cuenta de ahorro (oa) no salió de la diaria */
+const hisO=(q,c)=>{const v=c==='d'?num(q.oa):0;if(!v)return q.o;const o={...q.o},k=Object.keys(o).find(z=>Math.abs(num(o[z])-v)<.02)||'Otros';o[k]=r2(num(o[k])-v);if(Math.abs(o[k])<.02)delete o[k];return o};
+function hisES(q,c){if(c==='todo')return [hSum(q.i),hSum(q.o)];if(c==='d')return [hSum(q.i)+num(q.x[0]),hSum(hisO(q,c))-num(q.x[1])];const m=q['m'+c]||[0,0];return [num(m[0]),-num(m[1])]}
 const hE=v=>(v<0?'−':'')+Math.round(Math.abs(v)).toLocaleString('es-ES',{useGrouping:'always'})+' €',hS=v=>(Math.round(v)>0?'+':'')+hE(v);
 function hisGraf(c,A){
   const M=HIS.meses,y0=A.length===M.length||A[0]===M[0]?{f:HIS.ini.k,...HIS.ini}:{...M[M.indexOf(A[0])-1]},P=[{...y0,f:y0.f||hisFin(y0.k)},...A.map(q=>({...q,f:hisFin(q.k)}))],u=A[A.length-1]===M[M.length-1],h0=hisHoy();
@@ -1931,7 +1933,8 @@ function hisPasos(c,y){
   if(M.L.length<=12)M.L.forEach(q=>g.svg.append(mk('circle',{cx:g.X(dn(q.f)),cy:g.Y(q.d),r:4,fill:'var(--card)',stroke:'#338ced','stroke-width':2})));
   return {n:g.fin(),P:[{k:HIS.ini.k===ini||!y?HIS.ini.k:'',f:ini,[c]:M.v0},{[c]:vu}],M,ini,vu};
 }
-const hisMovCard=M=>card('Movimientos',M.L.length?h('div',{class:'list'},M.L.slice().reverse().map(q=>h('div',{class:'item'},h('div',null,h('div',{style:'font-weight:600'},q.n),h('div',{class:'mut'},nice(q.f)+' '+q.f.slice(0,4)+' · quedaban '+fmt(q.d))),h('b',{class:q.imp>0?'pos':'neg'},(q.imp>0?'+':'−')+fmt(Math.abs(q.imp)))))):h('div',{class:'mut'},'Sin movimientos en este periodo.'));
+const hisMas=(L,y)=>!y&&L.length>14?L.slice(0,12):L,hisMasT=(L,y)=>!y&&L.length>14?h('div',{class:'mut',style:'margin-top:10px'},'Estos son los últimos 12. Elige un año arriba para ver los demás.'):null;
+const hisMovCard=(M,y)=>card('Movimientos',hisMasT(M.L,y),M.L.length?h('div',{class:'list'},hisMas(M.L.slice().reverse(),y).map(q=>h('div',{class:'item'},h('div',null,h('div',{style:'font-weight:600'},q.n),h('div',{class:'mut'},nice(q.f)+' '+q.f.slice(0,4)+' · quedaban '+fmt(q.d))),h('b',{class:q.imp>0?'pos':'neg'},(q.imp>0?'+':'−')+fmt(Math.abs(q.imp)))))):h('div',{class:'mut'},'Sin movimientos en este periodo.'));
 const hisCats=(o,n)=>{const L=Object.entries(o).sort((a,b)=>b[1]-a[1]),mx=Math.max(1,...L.map(x=>x[1])),G=L.filter(x=>x[1]>0),F=L.filter(x=>x[1]<0);return h('div',null,G.map(([k,v])=>h('div',{style:'padding:7px 0'},h('div',{style:'display:flex;justify-content:space-between;gap:10px;margin-bottom:4px'},h('span',null,k),h('span',null,h('b',null,hE(v)),n>1?h('span',{class:'mut'},' · '+hE(v/n)+'/mes'):null)),h('div',{style:'height:7px;border-radius:4px;background:#338ced;width:'+Math.max(1,v/mx*100).toFixed(1)+'%'}))),F.map(([k,v])=>h('div',{class:'item'},h('span',null,k+', te devolvieron más de lo que pagaste'),h('b',{class:'pos'},hE(-v)))))};
 const hisJun=(A,k)=>{const o={};A.forEach(q=>Object.entries(q[k]||{}).forEach(([n,v])=>{o[n]=(o[n]||0)+num(v)}));return o};
 function hisFila(q,c){
@@ -1940,7 +1943,7 @@ function hisFila(q,c){
     h('div',{style:'padding:0 0 14px'},
       ...(c==='todo'||c==='d'?[...Object.entries(q.i).map(([k,v])=>ln(k,'+'+hE(v),'pos')),
         tr&&num(q.x[0])?ln('Desde tu ahorro','+'+hE(q.x[0])):null,tr&&num(q.x[1])?ln('Hacia tu ahorro',hE(q.x[1])):null,
-        h('div',{class:'mut',style:'margin-top:10px'},'En qué se fue'),hisCats(q.o,1)]:[]),
+        h('div',{class:'mut',style:'margin-top:10px'},'En qué se fue'),hisCats(hisO(q,c),1)]:[]),
       ln('Al acabar el mes',hE(hisV(q,c))),c==='d'?ln('El día más bajo',fmt(q.mn)):null,c==='todo'&&num(q.deu)?ln('Te quedaba por pagar de préstamos',hE(q.deu)):null));
 }
 function vHis(c0){
@@ -1951,8 +1954,8 @@ function vHis(c0){
     h('div',{style:'font-size:30px;font-weight:700;line-height:1.15'},hE(v1)),h('div',{style:'margin-bottom:8px'},h('span',{class:v1>=v0?'pos':'neg'},hS(v1-v0)),h('span',{class:'mut'},' desde '+(pas?'el '+nice(G.ini).replace(/^\S+ /,'')+' de '+G.ini.slice(0,4):G.P[0].k===HIS.ini.k?'el '+nice(HIS.ini.k).replace(/^\S+ /,'')+' de '+HIS.ini.k.slice(0,4):'el final de '+hisMes(G.P[0].k)))),
     G.n,h('div',{style:'display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px'},k('Entró',hE(e)),k('Salió',hE(sa)),c==='todo'||c==='d'?k('Entró al mes',hE(e/n)):null,c==='todo'||c==='d'?k('Salió al mes',hE(sa/n)):null),
     c==='d'||c==='a'?h('div',{class:'mut',style:'margin-top:10px'},'Aquí cuentan también los traspasos entre tus cuentas.'):c==='h'?h('div',{class:'mut',style:'margin-top:10px'},'Calculado con lo que entró y salió de tus otras cuentas.'):null);
-  const a2=(c==='todo'||c==='d')?card('En qué se fue',h('div',{class:'mut',style:'margin-bottom:4px'},y?'Durante '+y:'De '+hisMes(A[0].k)+' a '+hisMes(A[n-1].k)),hisCats(hisJun(A,'o'),n)):null;
-  const a3=pas?hisMovCard(G.M):card('Mes a mes',mv.length?h('div',null,mv.slice().reverse().map(q=>hisFila(q,c))):h('div',{class:'mut'},'Sin movimientos en este periodo.'));
+  const a2=(c==='todo'||c==='d')?card('En qué se fue',h('div',{class:'mut',style:'margin-bottom:4px'},y?'Durante '+y:'De '+hisMes(A[0].k)+' a '+hisMes(A[n-1].k)),hisCats(hisJun(A.map(q=>({o:hisO(q,c)})),'o'),n)):null;
+  const a3=pas?hisMovCard(G.M,y):card('Mes a mes',hisMasT(mv,y),mv.length?h('div',null,hisMas(mv.slice().reverse(),y).map(q=>hisFila(q,c))):h('div',{class:'mut'},'Sin movimientos en este periodo.'));
   return c0?[a1,a2,a3]:[h('div',{class:'wide',style:'margin:14px 0 0'},field('Qué quieres ver',h('select',{onchange:e=>{ui.hc=e.target.value;render()}},C.map(([q,l])=>h('option',{value:q,selected:c===q},l))))),a1,a2,a3];
 }
 function vEco(){
