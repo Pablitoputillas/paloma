@@ -1915,6 +1915,23 @@ function hisGraf(c,A){
   if(deb)ln(W,'#d9a01f',2,'2 4');ln(q=>hisV(q,c),'#338ced',3);
   return {n:h('div',null,g.fin(),deb?LEY([['Lo que tenías','#338ced'],['Quitando lo que debías','#d9a01f','dotted']]):null),P};
 }
+/* ahorro, huchas y Trade Republic: cada movimiento en su día, en escalones */
+function hisMov(c,y){
+  let v=num(HIS.ini[c]);const L=((HIS.mov||{})[c]||[]).map(([f,i,t])=>{const a=v;v=r2(v+num(i));return {f,imp:num(i),n:(HIS.movT||[])[t]||'Movimiento',a,d:v}}),B=L.filter(q=>!y||q.f.startsWith(y)),pre=y?L.filter(q=>q.f<y):[];
+  return {L:B,v0:pre.length?pre[pre.length-1].d:num(HIS.ini[c]),v1:B.length?B[B.length-1].d:null,ult:!y||y===HIS.meses[HIS.meses.length-1].k.slice(0,4)};
+}
+function hisPasos(c,y){
+  const M=hisMov(c,y),h0=hisHoy(),A=HIS.meses.filter(q=>!y||q.k.startsWith(y)),fin=M.ult?h0.f:hisFin(A[A.length-1].k);let ini=y?y+'-01-01':HIS.ini.k;
+  if(!M.v0&&M.L.length)ini=fromDn(Math.max(dn(ini),dn(M.L[0].f)-2));
+  const P=[[ini,M.v0]];M.L.forEach(q=>P.push([q.f,q.a],[q.f,q.d]));const vu=M.ult?hisV(h0,c):P[P.length-1][1];P.push([fin,P[P.length-1][1]]);if(M.ult)P.push([fin,vu]);
+  const mx=Math.max(...P.map(q=>q[1]),100)*1.08,en=f=>{let v=M.v0;M.L.forEach(q=>{if(q.f<=f)v=q.d});return f>=fin&&M.ult?vu:v};
+  const g=ejes({x0:dn(ini),x1:Math.max(dn(fin),dn(ini)+1),mn:0,mx,H:210,lab:'De '+hE(M.v0)+' a '+hE(vu)+' en '+M.L.length+' movimientos',et:v=>v.toLocaleString('es-ES',{useGrouping:'always'}),
+    lee:f=>{const q=M.L.filter(z=>z.f<=f).pop();return [h('b',{style:'color:var(--ink)'},fmt(en(f))),' el '+nice(f)+' '+f.slice(0,4),...(q?[h('br'),'Último movimiento: '+(q.imp>0?'+':'−')+fmt(Math.abs(q.imp))+' el '+nice(q.f)]:[])]}});
+  const pt=q=>g.X(dn(q[0])).toFixed(1)+' '+g.Y(q[1]).toFixed(1);g.svg.append(mk('path',{d:'M'+P.map(pt).join(' L')+' L'+g.X(dn(fin)).toFixed(1)+' '+g.Y(0).toFixed(1)+' L'+g.X(dn(ini)).toFixed(1)+' '+g.Y(0).toFixed(1)+' Z',fill:'#338ced',opacity:.14}));g.svg.append(mk('path',{d:'M'+P.map(pt).join(' L'),fill:'none',stroke:'#338ced','stroke-width':2.5,'stroke-linejoin':'round'}));
+  if(M.L.length<=12)M.L.forEach(q=>g.svg.append(mk('circle',{cx:g.X(dn(q.f)),cy:g.Y(q.d),r:4,fill:'var(--card)',stroke:'#338ced','stroke-width':2})));
+  return {n:g.fin(),P:[{k:HIS.ini.k===ini||!y?HIS.ini.k:'',f:ini,[c]:M.v0},{[c]:vu}],M,ini,vu};
+}
+const hisMovCard=M=>card('Movimientos',M.L.length?h('div',{class:'list'},M.L.slice().reverse().map(q=>h('div',{class:'item'},h('div',null,h('div',{style:'font-weight:600'},q.n),h('div',{class:'mut'},nice(q.f)+' '+q.f.slice(0,4)+' · quedaban '+fmt(q.d))),h('b',{class:q.imp>0?'pos':'neg'},(q.imp>0?'+':'−')+fmt(Math.abs(q.imp)))))):h('div',{class:'mut'},'Sin movimientos en este periodo.'));
 const hisCats=(o,n)=>{const L=Object.entries(o).sort((a,b)=>b[1]-a[1]),mx=Math.max(1,...L.map(x=>x[1])),G=L.filter(x=>x[1]>0),F=L.filter(x=>x[1]<0);return h('div',null,G.map(([k,v])=>h('div',{style:'padding:7px 0'},h('div',{style:'display:flex;justify-content:space-between;gap:10px;margin-bottom:4px'},h('span',null,k),h('span',null,h('b',null,hE(v)),n>1?h('span',{class:'mut'},' · '+hE(v/n)+'/mes'):null)),h('div',{style:'height:7px;border-radius:4px;background:#338ced;width:'+Math.max(1,v/mx*100).toFixed(1)+'%'}))),F.map(([k,v])=>h('div',{class:'item'},h('span',null,k+', te devolvieron más de lo que pagaste'),h('b',{class:'pos'},hE(-v)))))};
 const hisJun=(A,k)=>{const o={};A.forEach(q=>Object.entries(q[k]||{}).forEach(([n,v])=>{o[n]=(o[n]||0)+num(v)}));return o};
 function hisFila(q,c){
@@ -1928,14 +1945,14 @@ function hisFila(q,c){
 }
 function vHis(c0){
   const C=HCT(),c=c0||(C.some(x=>x[0]===ui.hc)?ui.hc:'todo'),M=HIS.meses,Y=[...new Set(M.map(q=>q.k.slice(0,4)))],y=Y.includes(ui.hy)?ui.hy:'',A=M.filter(q=>!y||q.k.startsWith(y)),n=A.length;
-  const ch=(on,l,f)=>h('button',{type:'button',class:'btn sm'+(on?'':' ghost'),'aria-pressed':String(on),onclick:f},l),G=hisGraf(c,A),v0=hisV(G.P[0],c),v1=hisV(G.P[G.P.length-1],c),e=A.reduce((a,q)=>a+hisES(q,c)[0],0),sa=A.reduce((a,q)=>a+hisES(q,c)[1],0),mv=A.filter(q=>{const z=hisES(q,c);return z[0]||z[1]});
+  const ch=(on,l,f)=>h('button',{type:'button',class:'btn sm'+(on?'':' ghost'),'aria-pressed':String(on),onclick:f},l),pas=c!=='todo'&&c!=='d'&&!!(HIS.mov||{})[c],G=pas?hisPasos(c,y):hisGraf(c,A),v0=pas?G.M.v0:hisV(G.P[0],c),v1=pas?G.vu:hisV(G.P[G.P.length-1],c),e=A.reduce((a,q)=>a+hisES(q,c)[0],0),sa=A.reduce((a,q)=>a+hisES(q,c)[1],0),mv=A.filter(q=>{const z=hisES(q,c);return z[0]||z[1]});
   const k=(l,v,cl)=>h('div',{style:'background:var(--bg2,rgba(127,127,127,.1));border-radius:10px;padding:10px 12px;min-width:0'},h('div',{class:'mut',style:'font-size:13px'},l),h('b',{class:cl||'',style:'font-size:18px'},v)),yr=h('div',{class:'mtb',style:'margin:0 0 12px'},...(Y.length>1?[ch(!y,'Desde el principio',()=>{ui.hy='';render()}),...Y.map(z=>ch(y===z,z,()=>{ui.hy=z;render()}))]:[]));
   const a1=card(c0?'Cómo ha cambiado':c==='todo'?'Todo tu dinero':C.find(x=>x[0]===c)[1],yr,
-    h('div',{style:'font-size:30px;font-weight:700;line-height:1.15'},hE(v1)),h('div',{style:'margin-bottom:8px'},h('span',{class:v1>=v0?'pos':'neg'},hS(v1-v0)),h('span',{class:'mut'},' desde '+(G.P[0].k===HIS.ini.k?'el '+nice(HIS.ini.k).replace(/^\S+ /,'')+' de '+HIS.ini.k.slice(0,4):'el final de '+hisMes(G.P[0].k)))),
+    h('div',{style:'font-size:30px;font-weight:700;line-height:1.15'},hE(v1)),h('div',{style:'margin-bottom:8px'},h('span',{class:v1>=v0?'pos':'neg'},hS(v1-v0)),h('span',{class:'mut'},' desde '+(pas?'el '+nice(G.ini).replace(/^\S+ /,'')+' de '+G.ini.slice(0,4):G.P[0].k===HIS.ini.k?'el '+nice(HIS.ini.k).replace(/^\S+ /,'')+' de '+HIS.ini.k.slice(0,4):'el final de '+hisMes(G.P[0].k)))),
     G.n,h('div',{style:'display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px'},k('Entró',hE(e)),k('Salió',hE(sa)),c==='todo'||c==='d'?k('Entró al mes',hE(e/n)):null,c==='todo'||c==='d'?k('Salió al mes',hE(sa/n)):null),
     c==='d'||c==='a'?h('div',{class:'mut',style:'margin-top:10px'},'Aquí cuentan también los traspasos entre tus cuentas.'):c==='h'?h('div',{class:'mut',style:'margin-top:10px'},'Calculado con lo que entró y salió de tus otras cuentas.'):null);
   const a2=(c==='todo'||c==='d')?card('En qué se fue',h('div',{class:'mut',style:'margin-bottom:4px'},y?'Durante '+y:'De '+hisMes(A[0].k)+' a '+hisMes(A[n-1].k)),hisCats(hisJun(A,'o'),n)):null;
-  const a3=card('Mes a mes',mv.length?h('div',null,mv.slice().reverse().map(q=>hisFila(q,c))):h('div',{class:'mut'},'Sin movimientos en este periodo.'));
+  const a3=pas?hisMovCard(G.M):card('Mes a mes',mv.length?h('div',null,mv.slice().reverse().map(q=>hisFila(q,c))):h('div',{class:'mut'},'Sin movimientos en este periodo.'));
   return c0?[a1,a2,a3]:[h('div',{class:'wide',style:'margin:14px 0 0'},field('Qué quieres ver',h('select',{onchange:e=>{ui.hc=e.target.value;render()}},C.map(([q,l])=>h('option',{value:q,selected:c===q},l))))),a1,a2,a3];
 }
 function vEco(){
