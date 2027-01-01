@@ -939,6 +939,7 @@ async function initStore(){
     try{store.doc('madre/boletines').onSnapshot(sn=>{BOL=(sn.exists&&Array.isArray(sn.data().items))?JSON.parse(JSON.stringify(sn.data().items)):[];BOLU=sn.exists?(sn.data().updated||0):0;render()})}catch(e){}
     
     try{store.doc('madre/cambios').onSnapshot(sn=>{CAM=(sn.exists&&Array.isArray(sn.data().items))?JSON.parse(JSON.stringify(sn.data().items)):[];camRender()})}catch(e){}
+    try{store.doc('madre/historia').onSnapshot(sn=>{HIS=sn.exists?hisLee(JSON.parse(JSON.stringify(sn.data()))):null;render()})}catch(e){}
     try{store.doc('madre/respaldo').onSnapshot(sn=>{BK=sn.exists?sn.data():null;if(BK&&nAs(BK)>2)bkStr=JSON.stringify({vida:BK.vida,findes:BK.findes||{},simAnios:BK.simAnios||1});chkRestore()})}catch(e){}
     try{store.doc('madre/bandeja').onSnapshot(sn=>{BAN=(sn.exists&&Array.isArray(sn.data().items))?JSON.parse(JSON.stringify(sn.data().items)):[];render()})}catch(e){}
     try{store.doc('finanzas/estado').onSnapshot(snap=>{
@@ -1880,12 +1881,58 @@ function vMeta(){
   return out;
 }
 const fmt0=v=>Math.round(num(v)/100)*100>=1000?(Math.round(num(v)/100)*100).toLocaleString('es-ES',{useGrouping:'always'})+' €':fmt(v);
+/* ---------- historial: meses cerrados sacados de los extractos (madre/historia). Cada cuenta por separado o todo junto ---------- */
+let HIS=null;
+const hisLee=d=>{const C=d.cats||[],u=L=>Array.isArray(L)?Object.fromEntries(L.map(([i,v])=>[C[i],v])):L||{};(d.meses||[]).forEach(q=>{q.i=u(q.i);q.o=u(q.o)});return d};
+const hisOn=()=>!!(HIS&&HIS.ini&&Array.isArray(HIS.meses)&&HIS.meses.length);
+const HCT=()=>[['todo','Todo junto'],['d',S.ctaN||'Cuenta diaria'],['a','Cuenta de ahorro'],['h','Huchas'],['t',TRn()]];
+const hisMes=k=>{const [y,m]=k.split('-').map(Number);return new Date(y,m-1,1).toLocaleDateString('es-ES',{month:'long',year:'numeric'})},hisFin=k=>{const [y,m]=k.split('-').map(Number);return monthDay(y,m,31)},hSum=o=>Object.values(o||{}).reduce((a,v)=>a+num(v),0);
+const hisV=(q,c)=>c==='todo'?num(q.d)+num(q.a)+num(q.h)+num(q.t):num(q[c]);
+/* lo de ahora mismo, para enlazar el último extracto con hoy */
+const hisHoy=()=>({hoy:1,f:todayIso(),d:ownSaldo(S),a:num(S.ahorroCaixa),h:totH(S),t:num(S.tr)-invCoste()+(invVal()==null?invCoste():invVal()),deu:num((S.prestamo||{}).cuota)*Math.max(0,num((S.prestamo||{}).n))});
+/* entra y sale: junto, solo lo de fuera; por cuenta, también los traspasos */
+function hisES(q,c){if(c==='todo')return [hSum(q.i),hSum(q.o)];if(c==='d')return [hSum(q.i)+num(q.x[0]),hSum(q.o)-num(q.x[1])];const m=q['m'+c]||[0,0];return [num(m[0]),-num(m[1])]}
+const hE=v=>(v<0?'−':'')+Math.round(Math.abs(v)).toLocaleString('es-ES',{useGrouping:'always'})+' €',hS=v=>(Math.round(v)>0?'+':'')+hE(v);
+function hisGraf(c,A){
+  const M=HIS.meses,y0=A.length===M.length||A[0]===M[0]?{f:HIS.ini.k,...HIS.ini}:{...M[M.indexOf(A[0])-1]},P=[{...y0,f:y0.f||hisFin(y0.k)},...A.map(q=>({...q,f:hisFin(q.k)}))],u=A[A.length-1]===M[M.length-1],h0=hisHoy();
+  if(u&&h0.f>P[P.length-1].f)P.push(h0);
+  const V=P.map(q=>hisV(q,c)),mx=Math.max(...V,100)*1.08,cerca=f=>P.reduce((a,q)=>Math.abs(dn(q.f)-dn(f))<Math.abs(dn(a.f)-dn(f))?q:a),deb=c==='todo'&&P.some(q=>num(q.deu)>0),W=q=>hisV(q,c)-num(q.deu),mn=deb?Math.min(0,...P.map(W))*1.08:0;
+  const g=ejes({x0:dn(P[0].f),x1:dn(P[P.length-1].f),mn,mx,cero:mn<0,H:210,lab:'Saldo: de '+hE(V[0])+' a '+hE(V[V.length-1]),et:v=>v.toLocaleString('es-ES',{useGrouping:'always'}),
+    lee:f=>{const q=cerca(f);return [h('b',{style:'color:var(--ink)'},hE(hisV(q,c))),' · '+(q.hoy?'hoy':q===P[0]&&q.k===HIS.ini.k?'al empezar':'final de '+hisMes(q.k)),...(deb?[h('br'),'Debías '+hE(num(q.deu))+' de préstamos · '+(W(q)<0?'te faltaban ':'quitándolo, ')+hE(Math.abs(W(q)))]:c==='d'&&q.mn!=null?[h('br'),'El día más bajo de ese mes: '+fmt(q.mn)]:[])]}});
+  const ln=(fv,col,w,da)=>g.svg.append(mk('path',Object.assign({d:P.map((q,i)=>(i?'L':'M')+g.X(dn(q.f)).toFixed(1)+' '+g.Y(fv(q)).toFixed(1)).join(' '),fill:'none',stroke:col,'stroke-width':w,'stroke-linejoin':'round'},da?{'stroke-dasharray':da}:{})));
+  if(deb)ln(W,'#d9a01f',2,'2 4');ln(q=>hisV(q,c),'#338ced',3);
+  return {n:h('div',null,g.fin(),deb?LEY([['Lo que tenías','#338ced'],['Quitando lo que debías','#d9a01f','dotted']]):null),P};
+}
+const hisCats=(o,n)=>{const L=Object.entries(o).sort((a,b)=>b[1]-a[1]),mx=Math.max(1,...L.map(x=>x[1])),G=L.filter(x=>x[1]>0),F=L.filter(x=>x[1]<0);return h('div',null,G.map(([k,v])=>h('div',{style:'padding:7px 0'},h('div',{style:'display:flex;justify-content:space-between;gap:10px;margin-bottom:4px'},h('span',null,k),h('span',null,h('b',null,hE(v)),n>1?h('span',{class:'mut'},' · '+hE(v/n)+'/mes'):null)),h('div',{style:'height:7px;border-radius:4px;background:#338ced;width:'+Math.max(1,v/mx*100).toFixed(1)+'%'}))),F.map(([k,v])=>h('div',{class:'item'},h('span',null,k+', te devolvieron más de lo que pagaste'),h('b',{class:'pos'},hE(-v)))))};
+const hisJun=(A,k)=>{const o={};A.forEach(q=>Object.entries(q[k]||{}).forEach(([n,v])=>{o[n]=(o[n]||0)+num(v)}));return o};
+function hisFila(q,c){
+  const [e,s]=hisES(q,c),d=e-s,tr=c==='d'&&(num(q.x[0])||num(q.x[1])),ln=(l,v,cl)=>h('div',{class:'item'},h('span',null,l),h('b',{class:cl||''},v));
+  return h('details',{style:'border-bottom:1px solid var(--line)'},h('summary',{style:'display:flex;justify-content:space-between;gap:10px;align-items:center;padding:12px 0;cursor:pointer;list-style:none;min-height:44px'},h('div',null,h('b',null,(m=>m[0].toUpperCase()+m.slice(1))(hisMes(q.k))),h('div',{class:'mut'},'Entra '+hE(e)+' · sale '+hE(s))),h('b',{class:Math.round(d)<0?'neg':Math.round(d)>0?'pos':'',style:'flex:0 0 auto'},hS(d)+' ›')),
+    h('div',{style:'padding:0 0 14px'},
+      ...(c==='todo'||c==='d'?[...Object.entries(q.i).map(([k,v])=>ln(k,'+'+hE(v),'pos')),
+        tr&&num(q.x[0])?ln('Desde tu ahorro','+'+hE(q.x[0])):null,tr&&num(q.x[1])?ln('Hacia tu ahorro',hE(q.x[1])):null,
+        h('div',{class:'mut',style:'margin-top:10px'},'En qué se fue'),hisCats(q.o,1)]:[]),
+      ln('Al acabar el mes',hE(hisV(q,c))),c==='d'?ln('El día más bajo',fmt(q.mn)):null,c==='todo'&&num(q.deu)?ln('Te quedaba por pagar de préstamos',hE(q.deu)):null));
+}
+function vHis(c0){
+  const C=HCT(),c=c0||(C.some(x=>x[0]===ui.hc)?ui.hc:'todo'),M=HIS.meses,Y=[...new Set(M.map(q=>q.k.slice(0,4)))],y=Y.includes(ui.hy)?ui.hy:'',A=M.filter(q=>!y||q.k.startsWith(y)),n=A.length;
+  const ch=(on,l,f)=>h('button',{type:'button',class:'btn sm'+(on?'':' ghost'),'aria-pressed':String(on),onclick:f},l),G=hisGraf(c,A),v0=hisV(G.P[0],c),v1=hisV(G.P[G.P.length-1],c),e=A.reduce((a,q)=>a+hisES(q,c)[0],0),sa=A.reduce((a,q)=>a+hisES(q,c)[1],0),mv=A.filter(q=>{const z=hisES(q,c);return z[0]||z[1]});
+  const k=(l,v,cl)=>h('div',{style:'background:var(--bg2,rgba(127,127,127,.1));border-radius:10px;padding:10px 12px;min-width:0'},h('div',{class:'mut',style:'font-size:13px'},l),h('b',{class:cl||'',style:'font-size:18px'},v)),yr=h('div',{class:'mtb',style:'margin:0 0 12px'},...(Y.length>1?[ch(!y,'Desde el principio',()=>{ui.hy='';render()}),...Y.map(z=>ch(y===z,z,()=>{ui.hy=z;render()}))]:[]));
+  const a1=card(c0?'Cómo ha cambiado':c==='todo'?'Todo tu dinero':C.find(x=>x[0]===c)[1],yr,
+    h('div',{style:'font-size:30px;font-weight:700;line-height:1.15'},hE(v1)),h('div',{style:'margin-bottom:8px'},h('span',{class:v1>=v0?'pos':'neg'},hS(v1-v0)),h('span',{class:'mut'},' desde '+(G.P[0].k===HIS.ini.k?'el '+nice(HIS.ini.k).replace(/^\S+ /,'')+' de '+HIS.ini.k.slice(0,4):'el final de '+hisMes(G.P[0].k)))),
+    G.n,h('div',{style:'display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px'},k('Entró',hE(e)),k('Salió',hE(sa)),c==='todo'||c==='d'?k('Entró al mes',hE(e/n)):null,c==='todo'||c==='d'?k('Salió al mes',hE(sa/n)):null),
+    c==='d'||c==='a'?h('div',{class:'mut',style:'margin-top:10px'},'Aquí cuentan también los traspasos entre tus cuentas.'):c==='h'?h('div',{class:'mut',style:'margin-top:10px'},'Calculado con lo que entró y salió de tus otras cuentas.'):null);
+  const a2=(c==='todo'||c==='d')?card('En qué se fue',h('div',{class:'mut',style:'margin-bottom:4px'},y?'Durante '+y:'De '+hisMes(A[0].k)+' a '+hisMes(A[n-1].k)),hisCats(hisJun(A,'o'),n)):null;
+  const a3=card('Mes a mes',mv.length?h('div',null,mv.slice().reverse().map(q=>hisFila(q,c))):h('div',{class:'mut'},'Sin movimientos en este periodo.'));
+  return c0?[a1,a2,a3]:[h('div',{class:'mtb wide',style:'margin:0 0 4px'},C.map(([q,l])=>ch(c===q,l,()=>{ui.hc=q;render()}))),a1,a2,a3];
+}
 function vEco(){
-  const k=ui.seg.eco||'res',seg=segBar('eco',[['res','Resumen'],['cta',S.ctaN||'Cuenta diaria'],...(hayPlanAh()||num(S.tr)?[['tr',TRn()]]:[]),['aho',hayPlanAh()?'Huchas':'Ahorro'],...(num(S.ahorroCaixa)?[['ca','Cuenta de ahorro']]:[]),...(hayPlanAh()?[['meta','Plan de ahorro']]:[]),['gas','Gastos'],['plan',PERF.acad?'Findes':'Previstos']]);
-  if(k==='cta')return [seg,...vCtaDiaria()];
-  if(k==='tr')return [seg,...vTR()];
-  if(k==='ca')return [seg,...vCtaAho()];
-  if(k==='aho'&&hayPlanAh())return [seg,...vCtaHuchas(),...pick(vCart(),['Seguro de la moto'])];
+  const k=ui.seg.eco||'res',seg=segBar('eco',[['res','Resumen'],['cta',S.ctaN||'Cuenta diaria'],...(hayPlanAh()||num(S.tr)?[['tr',TRn()]]:[]),['aho',hayPlanAh()?'Huchas':'Ahorro'],...(num(S.ahorroCaixa)?[['ca','Cuenta de ahorro']]:[]),...(hayPlanAh()?[['meta','Plan de ahorro']]:[]),['gas','Gastos'],...(hisOn()?[['his','Historial']]:[]),['plan',PERF.acad?'Findes':'Previstos']]),hv=c=>hisOn()?[h('div',{class:'wide',style:'margin:8px 0 0'},h('button',{class:'btn ghost',style:'width:100%',onclick:()=>{ui.hc=c;ui.seg.eco='his';render();window.scrollTo(0,0)}},'Ver su historial'))]:[];
+  if(k==='his'&&hisOn())return [seg,...vHis()];
+  if(k==='cta')return [seg,...vCtaDiaria(),...hv('d')];
+  if(k==='tr')return [seg,...vTR(),...hv('t')];
+  if(k==='ca')return [seg,...vCtaAho(),...hv('a')];
+  if(k==='aho'&&hayPlanAh())return [seg,...vCtaHuchas(),...pick(vCart(),['Seguro de la moto']),...hv('h')];
   if(k==='meta'&&hayPlanAh())return [seg,...vMeta()];
   if(k==='gas')return [seg,...pick(vGastos(),['Desde que cobraste','De cobro a cobro','Gastos del','Por categoría desde el cobro','Movimientos desde el cobro'])];
   const all=k==='aho'||k==='plan'?[...vCart(),...(PERF.acad?vPlan():[])]:[];
