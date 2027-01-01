@@ -1686,7 +1686,7 @@ function vCoche(){
     addVehCard(),
     askCard('Pregúntale a Paloma',['¿Qué me falta de papeles?','¿Cuánto me cuesta mantener la moto y el coche?'])].filter(Boolean);
 }
-const bandaMil=f=>{const L=(S.vida.acad.mil||[]).filter(x=>x.f&&x.f<=f&&(x.fin||x.f)>=f);const x=L.find(y=>/vacaciones/i.test(y.n))||L.find(y=>[TXV('mk'),'campo','ejercicio','ia','jic'].includes(y.t));if(!x)return null;const v=/vacaciones/i.test(x.n),fin=x.fin||x.f,a=f===x.f,b=f===fin;return {cls:' '+(v?'bv':'bg')+(a?' b1':'')+(b?' b2':''),ic:a?(v?'🏖️':x.t==='ia'?'🎯':x.t==='jic'?'⟦e2⟧':'⛺'):(b?(v?'🧳':'🏁'):''),lab:a?x.n:''}};
+const bandaMil=f=>{const L=(S.vida.acad.mil||[]).filter(x=>x.f&&x.f<=f&&(x.fin||x.f)>=f);const x=L.find(y=>/vacaciones/i.test(y.n))||L.find(y=>[TXV('mk'),'campo','ejercicio','ia','jic'].includes(y.t));if(!x)return null;const v=/vacaciones/i.test(x.n),fin=x.fin||x.f,a=f===x.f,b=f===fin;return {x,fin,v,cls:' '+(v?'bv':'bg')+(a?' b1':'')+(b?' b2':''),ic:a?(v?'🏖️':x.t==='ia'?'🎯':x.t==='jic'?'⟦e2⟧':'⛺'):(b?(v?'🧳':'🏁'):''),lab:a?x.n:''}};
 const enAve=sat=>(S.finVia||{})[sat]==='ave';
 const bajadas=()=>FINDES.filter(x=>modo(S,x[0])==='b').map(([sat,m,why])=>{const v=fromDn(dn(sat)-1);return {sat,a:FEST[v]?fromDn(dn(sat)-2):v,b:fromDn(dn(sat)+1),why,ave:enAve(sat)}});
 const bandaCasa=f=>{const x=bajadas().find(y=>f>=y.a&&f<=y.b);if(!x)return null;const i=f===x.a,z=f===x.b;return {x,cls:' bh'+(i?' b1':'')+(z?' b2':''),ic:i||z?(x.ave?'🚄':'🚗'):'🏠',lab:i?'Bajas a ⟦md⟧':z?'Vuelves':'En casa'}};
@@ -1703,14 +1703,19 @@ function miniCal(items,key){
   for(let i=0;i<first;i++)cells.push(h('div'));
   for(let d=1;d<=nd;d++){const f=cy+'-'+p2(cm)+'-'+p2(d),a=by[f],bc=key==='pers'?bandaCasa(f):null,bm=bc?Object.assign({},bc,{ic:bc.ic+(a?a[0].ic:'')}):bandaMil(f);
     cells.push(h('button',{class:'dc'+(bm?bm.cls:'')+(f===t?' today':'')+(s.sel===f?' sel':'')+(dn(f)<dn(t)?' past':''),onclick:()=>{s.sel=s.sel===f?null:f;render();if(s.sel)scrollDet()}},h('span',{class:'dn'},String(d)),bm&&bm.ic?h('span',{style:'font-size:14px'},bm.ic):null,a&&!(bm&&bm.ic)?h('span',{style:'font-size:13px'},a[0].ic+(a.length>1?'+'+(a.length-1):'')):null,bm&&bm.lab?h('span',{class:'dl'},bm.lab.slice(0,16)):null,a&&!(bm&&bm.lab)?h('span',{class:'dl'},String(a[0].n).split(' · ').pop().slice(0,16)):null))}
-  const sel=s.sel&&by[s.sel]?by[s.sel]:null,sb=s.sel&&key==='pers'?bandaCasa(s.sel):null;
+  const sel=s.sel&&by[s.sel]?by[s.sel]:null,sb=s.sel&&key==='pers'?bandaCasa(s.sel):null,bl=s.sel?bandaMil(s.sel):null,sm=bl&&!(sel||[]).some(q=>String(q.n).includes(bl.x.n))?bl:null;
+  const largo=f=>{const [y,m,d]=f.split('-').map(Number),z=new Date(y,m-1,d).toLocaleDateString('es-ES',{weekday:'long',day:'numeric',month:'long'});return z[0].toUpperCase()+z.slice(1)};
+  const det=!s.sel?null:h('div',{id:'caldet',style:'margin-top:12px;border-top:1px solid var(--line);padding-top:12px','aria-live':'polite'},h('div',{style:'display:flex;justify-content:space-between;align-items:center;gap:10px'},h('b',{style:'font-size:17px'},largo(s.sel)),h('button',{class:'btn sm ghost',onclick:()=>{s.sel=null;render()}},'Cerrar')),
+    h('div',{class:'list'},sm?h('div',{class:'item'},h('div',{style:'flex:1;min-width:0;text-align:left'},(sm.v?'🏖️ ':'📍 ')+sm.x.n,h('div',{class:'mut'},sm.fin===sm.x.f?'Solo este día':'Del '+nice(sm.x.f)+' al '+nice(sm.fin)+(s.sel<sm.fin?' · '+(dn(sm.fin)-dn(s.sel)===1?'queda 1 día':'quedan '+(dn(sm.fin)-dn(s.sel))+' días'):' · último día')))):null,sb?bajaRow(sb.x):null,(sel||[]).map(itemRow)),
+    !sm&&!sb&&!sel?h('div',{class:'mut',style:'margin-top:6px'},'No tienes nada apuntado este día.'):null,
+    key==='pers'&&s.sel>=t?h('div',{style:'margin-top:10px'},h('button',{class:'btn sm ghost',onclick:()=>{ui.nc=Object.assign({n:'',t:'plan',coste:'',ar:null},ui.nc||{},{f:s.sel,t:'plan'});ui.seg.pers='cit';go('pers');irA('nuevacita')}},'＋ Añadir un plan este día')):null);
   return card(null,
     h('div',{class:'row',style:'align-items:center;flex-wrap:nowrap;margin-bottom:8px'},
-      h('button',{class:'btn sm ghost',style:'flex:0 0 auto',disabled:s.m<=minM,onclick:()=>{s.m=addM(-1);render()}},'‹'),
+      h('button',{class:'btn sm ghost',style:'flex:0 0 auto',disabled:s.m<=minM,onclick:()=>{s.m=addM(-1);s.sel=null;render()}},'‹'),
       h('b',{style:'text-align:center',class:'cap1'},new Date(cy,cm-1,1).toLocaleDateString('es-ES',{month:'long',year:'numeric'})),
-      h('button',{class:'btn sm ghost',style:'flex:0 0 auto',disabled:s.m>=maxM,onclick:()=>{s.m=addM(1);render()}},'›')),
+      h('button',{class:'btn sm ghost',style:'flex:0 0 auto',disabled:s.m>=maxM,onclick:()=>{s.m=addM(1);s.sel=null;render()}},'›')),
     h('div',{style:'display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px'},cells),
-    sel||sb?h('div',{class:'list',id:'caldet',style:'margin-top:10px'},sb?bajaRow(sb.x):null,(sel||[]).map(itemRow)):h('div',{class:'mut',style:'margin-top:8px'},'Toca un día marcado para ver el detalle.'));
+    det||h('div',{class:'mut',style:'margin-top:8px'},'Toca un día para ver el detalle.'));
 }
 const in3m=(items,t)=>items.filter(x=>x.dias<=92);
 /* ================= PLAN DE AHORRO: cuánto llevas este mes, el año y hasta dónde llegas ================= */
@@ -1959,7 +1964,7 @@ function vPers(){
   if(k==='cit'){
     const cs=(S.vida.citas||[]).map((c,i)=>({c,i})).sort((a,b)=>(a.c.f||'').localeCompare(b.c.f||''));
     return [seg,card('Citas y planes',cs.length?h('div',{class:'list'},cs.map(({c,i})=>h('div',{class:'item'},h('div',null,(c.t==='salud'?'🩺 ':c.t==='viaje'?'✈️ ':'📌 ')+c.n,h('div',{class:'mut'},(c.f?nice(c.f):'sin fecha')+(c.coste?' · '+fmt(c.coste):'')+' · '+citaAr(c).map(k=>(arOps().find(z=>z[0]===k)||['',''])[1]).filter(Boolean).join(' · ')),ui.ce===i?h('div',{style:'margin-top:8px'},arChips(citaAr(c),!(Array.isArray(c.ar)&&c.ar.length),n=>{if(n)c.ar=n;else delete c.ar;commit()}),h('div',{class:'row',style:'margin-top:8px'},field('Fecha',h('input',{type:'date',value:c.f||'',onchange:e=>{c.f=e.target.value||null;commit()}}))),h('div',{style:'margin-top:8px'},h('button',{class:'btn sm ghost',onclick:()=>{ui.ce=null;S.vida.citas.splice(i,1);commit()}},'Quitar cita'))):null),h('button',{class:'btn sm ghost',style:'flex:0 0 auto',onclick:()=>{ui.ce=ui.ce===i?null:i;render()}},ui.ce===i?'Cerrar':'Cambiar')))):h('div',{class:'mut'},'Aún no hay citas ni planes. Apunta aquí el médico, un viaje o lo que venga.')),
-      card('Añadir cita o plan',h('div',{class:'row'},field('Fecha',h('input',{type:'date',value:nc.f,oninput:e=>nc.f=e.target.value})),field('Qué',h('input',{type:'text',value:nc.n,oninput:e=>nc.n=e.target.value,onchange:()=>setTimeout(render,0)}))),
+      card('Añadir cita o plan',h('div',{id:'nuevacita'}),h('div',{class:'row'},field('Fecha',h('input',{type:'date',value:nc.f,oninput:e=>nc.f=e.target.value})),field('Qué',h('input',{type:'text',value:nc.n,oninput:e=>nc.n=e.target.value,onchange:()=>setTimeout(render,0)}))),
         h('div',{class:'row',style:'margin-top:8px'},field('Tipo',h('select',{onchange:e=>nc.t=e.target.value},[['salud','Salud'],['viaje','Viaje'],['plan','Plan']].map(([a,b])=>h('option',{value:a,selected:nc.t===a},b)))),field('Coste (€)',h('input',{type:'text',inputmode:'decimal',value:nc.coste,oninput:e=>nc.coste=e.target.value}))),
         h('div',{style:'margin-top:12px'},arChips(nc.ar||arDe(nc.n),!nc.ar,n=>{nc.ar=n;render()})),
         h('div',{style:'margin-top:10px'},h('button',{class:'btn',onclick:()=>{if(!nc.n.trim()){toastG('Escribe qué es');return}S.vida.citas=S.vida.citas||[];S.vida.citas.push({f:nc.f||null,n:nc.n.trim(),t:nc.t,coste:num(nc.coste)||0,...(nc.ar?{ar:nc.ar}:{})});ui.nc=null;commit()}},'Añadir')),
