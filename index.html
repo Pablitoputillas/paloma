@@ -3129,7 +3129,11 @@ function avCola(){
   }
   return o;
 }
-let avT=0,avU='';window.addEventListener('avisos',()=>{avSync();if(storeReady)render()});
+/* abrir desde el aviso de inversiones */
+const irInv=()=>{ui.seg.eco='tr';ui.trv='inv';go('eco');window.scrollTo(0,0)};
+if('serviceWorker' in navigator)navigator.serviceWorker.addEventListener('message',e=>{if(e.data&&e.data.ir==='inv'&&storeReady)irInv()});
+let avIr=location.hash==='#inv';if(avIr)try{history.replaceState(null,'',location.pathname)}catch(e){}
+let avT=0,avU='';window.addEventListener('avisos',()=>{avSync();if(storeReady){if(avIr){avIr=false;irInv()}else render()}});
 const avSync=()=>{const w=PW().avisos;if(!w||!storeReady||!w.puesto())return;clearTimeout(avT);avT=setTimeout(async()=>{try{const L=avCola(),k=JSON.stringify(L);if(k===avU)return;await w.poner(L);avU=k}catch(e){}},2500)};
 function avisosCard(){
   const w=PW().avisos;if(!w)return null;
@@ -3142,7 +3146,7 @@ function avisosCard(){
     st!=='si'?h('div',null,h('div',{class:'mut',style:'margin-bottom:10px'},'Paloma te avisa ella misma, aunque la app esté cerrada: un resumen por la mañana, solo si hay algo, y los viernes un recordatorio para apuntar los gastos.'),b(ui.avB?'Activando…':'Activar avisos',()=>hz(async()=>{await w.activar();avU='';await w.poner(avCola());await w.prueba()}))):
     h('div',null,h('div',{class:'pos',style:'margin-bottom:10px'},'Activados en este móvil'),
       field('Hora del resumen',h('input',{type:'time',value:C.hora,onchange:e=>{if(/^\d\d:\d\d$/.test(e.target.value))pon('hora',e.target.value)}})),
-      h('div',{style:'display:grid;gap:4px;margin:12px 0'},h('div',{class:'mut'},'De qué quieres que te avise'),AVG.filter(([k])=>(k!=='est'||mod('est'))&&(k!=='coche'||mod('coche'))&&(k!=='inv'||invPlan()>0)).map(([k,l])=>ck(l,C.q[k]!==false,v=>pon('q',Object.assign({},C.q,{[k]:v})))),h('div',{class:'mut',style:'margin-top:8px'},'Privacidad'),ck('Ocultar los importes en la pantalla bloqueada',C.ocul,v=>pon('ocul',v))),
+      h('div',{style:'display:grid;gap:4px;margin:12px 0'},h('div',{class:'mut'},'De qué quieres que te avise'),AVG.filter(([k])=>(k!=='est'||mod('est'))&&(k!=='coche'||mod('coche'))&&(k!=='inv'||invPlan()>0)).map(([k,l])=>ck(l,C.q[k]!==false,v=>pon('q',Object.assign({},C.q,{[k]:v})))),!(invPlan()>0&&PW().admin)?null:h('div',{style:'margin-top:8px'},field('Cómo han ido tus inversiones',h('select',{onchange:e=>pon('mer',e.target.value)},[['d','Cada día, al cerrar la bolsa'],['v','Solo los viernes, la semana'],['n','No avisar']].map(([k,l])=>h('option',{value:k,selected:(C.mer||'d')===k},l))))),h('div',{class:'mut',style:'margin-top:8px'},'Privacidad'),ck('Ocultar los importes en la pantalla bloqueada',C.ocul,v=>pon('ocul',v))),
       L.length?h('div',{style:'margin-bottom:12px'},h('b',null,'Próximos avisos'),h('div',null,L.map(x=>h('div',{style:'padding:10px 0;border-bottom:1px solid var(--line)'},h('div',{style:'white-space:pre-line;overflow-wrap:anywhere'},x.cuerpo,h('div',{class:'mut'},nice(todayDe(x.cuando))+', '+new Date(x.cuando).toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'}))))))):null,
       h('div',{class:'mtb'},b('Enviar una prueba',()=>hz(async()=>{if(!await w.prueba())throw new Error('x');toastG('Prueba enviada')})),b('Desactivar en este móvil',()=>hz(()=>w.quitar()),1))),
     ui.avE?h('div',{class:'neg',style:'margin-top:10px'},ui.avE):null);
